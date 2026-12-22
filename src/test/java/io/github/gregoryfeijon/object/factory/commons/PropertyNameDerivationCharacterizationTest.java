@@ -57,10 +57,10 @@ class PropertyNameDerivationCharacterizationTest {
     @DisplayName("DynamicAccessorUtil setter derived from field")
     class SetterDerivationTests {
 
-        @ParameterizedTest(name = "field {0} <- {2}")
+        @ParameterizedTest(name = "field {0} <- {1}")
         @MethodSource("io.github.gregoryfeijon.object.factory.commons.PropertyNameDerivationCharacterizationTest#writableFields")
         @DisplayName("Should invoke the setter derived from the field name")
-        void shouldInvokeDerivedSetter(String fieldName, Object ignored, Object newValue) {
+        void shouldInvokeDerivedSetter(String fieldName, Object newValue) {
             Field field = getField(EdgeCasePropertyObject.class, fieldName);
             EdgeCasePropertyObject obj = new EdgeCasePropertyObject();
 
@@ -121,10 +121,10 @@ class PropertyNameDerivationCharacterizationTest {
 
     static Stream<Arguments> writableFields() {
         return Stream.of(
-                Arguments.of("x", "x-value", "x-new"),
-                Arguments.of("URL", "url-value", "url-new"),
-                Arguments.of("enabled", true, false),
-                Arguments.of("visible", Boolean.TRUE, Boolean.FALSE),
-                Arguments.of("_under", "under-value", "under-new"));
+                Arguments.of("x", "x-new"),
+                Arguments.of("URL", "url-new"),
+                Arguments.of("enabled", false),
+                Arguments.of("visible", Boolean.FALSE),
+                Arguments.of("_under", "under-new"));
     }
 }

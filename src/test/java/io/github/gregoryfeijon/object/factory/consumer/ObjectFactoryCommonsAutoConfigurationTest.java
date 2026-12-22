@@ -2,17 +2,14 @@ package io.github.gregoryfeijon.object.factory.consumer;
 
 import io.github.gregoryfeijon.object.factory.commons.config.ObjectFactoryCommonsAutoConfiguration;
 import io.github.gregoryfeijon.object.factory.commons.utils.factory.FactoryUtil;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.annotation.ImportCandidates;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Bean;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,23 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * reaches the configurations declared here.
  */
 @DisplayName("ObjectFactoryCommonsAutoConfiguration context tests")
+@ExtendWith(FactoryUtilContextIsolation.class)
 class ObjectFactoryCommonsAutoConfigurationTest {
 
     private static final String AUTO_CONFIGURATION_FQN =
             "io.github.gregoryfeijon.object.factory.commons.config.ObjectFactoryCommonsAutoConfiguration";
-
-    private ApplicationContext savedContext;
-
-    @BeforeEach
-    void clearFactoryUtilContext() {
-        savedContext = FactoryUtilStaticState.current();
-        FactoryUtilStaticState.set(null);
-    }
-
-    @AfterEach
-    void restoreFactoryUtilContext() {
-        FactoryUtilStaticState.set(savedContext);
-    }
 
     @Test
     @DisplayName("Should register exactly one FactoryUtil and initialize its static context")
@@ -92,14 +77,6 @@ class ObjectFactoryCommonsAutoConfigurationTest {
                     assertThat(context).doesNotHaveBean(FactoryUtil.class);
                     assertThat(FactoryUtil.isContextInitialized()).isFalse();
                 });
-    }
-
-    static class GreetingConfiguration {
-
-        @Bean
-        GreetingService greetingService() {
-            return new GreetingService("hello");
-        }
     }
 
     @SpringBootApplication

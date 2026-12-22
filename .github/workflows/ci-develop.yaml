@@ -5,12 +5,17 @@ on:
   push:
     branches:
       - develop
+      - 'maintenance/**'
   pull_request:
     branches:
       - develop
+      - 'maintenance/**'
 
+# Linha de versão desta branch. O arquivo é idêntico entre as linhas, exceto este bloco:
+#   develop/main (4.x):  JAVA_VERSION '25'
+#   maintenance/3.x:     JAVA_VERSION '21'
 env:
-  JAVA_VERSION: '25'  # '21' na maintenance/3.x
+  JAVA_VERSION: '25'
 
 concurrency:
   group: ci-develop-${{ github.ref }}

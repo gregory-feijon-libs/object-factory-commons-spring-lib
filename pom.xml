@@ -56,13 +56,13 @@
         <sonar.projectKey>gregory-feijon-libs_object-factory-commons-spring-lib</sonar.projectKey>
         <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <spring-boot.version>4.2.1</spring-boot.version>
-        <!-- mesma versão que o BOM do Boot gerencia; o annotationProcessorPaths não lê o dependencyManagement -->
-        <lombok.version>1.18.48</lombok.version>
         <jacoco.version>0.8.16</jacoco.version>
         <sonar.plugin.version>5.9.0.7382</sonar.plugin.version>
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
         <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
+        <!-- fallback para @{argLine} quando o JaCoCo não roda; o prepare-agent acrescenta o agente a este valor -->
+        <argLine></argLine>
         <sonar.coverage.exclusions>
             **/config/**,
             **/exception/**,
@@ -125,15 +125,14 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-context</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-autoconfigure-processor</artifactId>
-            <optional>true</optional>
         </dependency>
 
         <dependency>
@@ -205,11 +204,11 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.16.0</version>
                 <configuration>
+                    <annotationProcessorPathsUseDepMgmt>true</annotationProcessorPathsUseDepMgmt>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>${lombok.version}</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>

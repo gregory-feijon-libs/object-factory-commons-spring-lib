@@ -3,9 +3,10 @@
 # atualizam outras linhas. Cópias deste arquivo em outras branches são só referência.
 version: 2
 updates:
-  # Linha 4.x (Java 25 / Boot 4): sem trava de majors, sempre atualizada.
+  # Linha 4.x (Java 25 / Boot 4): sem trava de majors, sempre atualizada; PRs abrem na develop.
   - package-ecosystem: "maven"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

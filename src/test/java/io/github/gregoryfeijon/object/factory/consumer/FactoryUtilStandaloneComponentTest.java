@@ -2,13 +2,17 @@ package io.github.gregoryfeijon.object.factory.consumer;
 
 import io.github.gregoryfeijon.object.factory.commons.exception.ApiException;
 import io.github.gregoryfeijon.object.factory.commons.utils.factory.FactoryUtil;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -18,41 +22,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * serializer-provider and object-factory-util register it.
  */
 @DisplayName("FactoryUtil as a standalone component")
+@ExtendWith(FactoryUtilContextIsolation.class)
 class FactoryUtilStandaloneComponentTest {
 
-    private ApplicationContext savedContext;
-
-    @BeforeEach
-    void clearFactoryUtilContext() {
-        savedContext = FactoryUtilStaticState.current();
-        FactoryUtilStaticState.set(null);
+    static Stream<Arguments> manualRegistrations() {
+        return Stream.of(
+                Arguments.of(Named.of("component class", FactoryUtil.class)),
+                Arguments.of(Named.of("@Bean created with new", FactoryUtilBeanConfiguration.class)));
     }
 
-    @AfterEach
-    void restoreFactoryUtilContext() {
-        FactoryUtilStaticState.set(savedContext);
-    }
-
-    @Test
-    @DisplayName("Should work when registered as a component class")
-    void shouldWorkWhenRegisteredAsComponentClass() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("manualRegistrations")
+    @DisplayName("Should work when registered by hand")
+    void shouldWorkWhenRegisteredByHand(Class<?> registration) {
         new ApplicationContextRunner()
-                .withUserConfiguration(FactoryUtil.class, GreetingConfiguration.class)
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(FactoryUtil.class);
-                    assertThat(FactoryUtil.isContextInitialized()).isTrue();
-                    assertThat(FactoryUtil.getBeansOfType(GreetingService.class))
-                            .containsOnlyKeys("greetingService")
-                            .containsEntry("greetingService", context.getBean(GreetingService.class));
-                });
-    }
-
-    @Test
-    @DisplayName("Should work when declared as a @Bean created with new")
-    void shouldWorkWhenDeclaredAsBean() {
-        new ApplicationContextRunner()
-                .withUserConfiguration(FactoryUtilBeanConfiguration.class, GreetingConfiguration.class)
+                .withUserConfiguration(registration, GreetingConfiguration.class)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(FactoryUtil.class);
@@ -81,14 +65,6 @@ class FactoryUtilStandaloneComponentTest {
         @Bean
         FactoryUtil factoryUtil() {
             return new FactoryUtil();
-        }
-    }
-
-    static class GreetingConfiguration {
-
-        @Bean
-        GreetingService greetingService() {
-            return new GreetingService("hello");
         }
     }
 }
