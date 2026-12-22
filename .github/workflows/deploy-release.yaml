@@ -1,11 +1,12 @@
 ---
 name: Release - Maven Central Deploy
 
+# Fluxo: branch de trabalho -> develop (linha 4) ou maintenance/3.x (linha 3) -> release/* criada a partir dessa base
+# -> publicação -> mergeback: linha 4 na main e depois main -> develop; linha 3 só na maintenance/3.x.
 on:
   push:
     branches:
       - 'release/**'
-      - 'hotfix/**'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -27,11 +28,11 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Validate branch origin
+      - name: Validate branch name
         run: |
           BRANCH="${{ github.ref_name }}"
-          if [[ ! "$BRANCH" =~ ^(release|hotfix)/ ]]; then
-            echo "::error::Pipeline only accepts release/* or hotfix/* branches. Got: $BRANCH"
+          if [[ ! "$BRANCH" =~ ^release/ ]]; then
+            echo "::error::Pipeline only accepts release/* branches. Got: $BRANCH"
             exit 1
           fi
 
@@ -40,12 +41,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate release origin
+        run: |
+          git fetch origin "$LINE_BASE_BRANCH"
+          if ! git merge-base --is-ancestor HEAD "origin/$LINE_BASE_BRANCH"; then
+            echo "::error::${{ github.ref_name }} is not contained in $LINE_BASE_BRANCH. Releases must be created from $LINE_BASE_BRANCH, and every commit must reach $LINE_BASE_BRANCH before the release: no commits made directly on the release branch."
+            exit 1
+          fi
+          echo "Release origin validated: HEAD is contained in $LINE_BASE_BRANCH"
+
       - name: Extract version from branch name
         id: version
         run: |
-          BRANCH_NAME="${GITHUB_REF_NAME}"
-          VERSION="${BRANCH_NAME#release/}"
-          VERSION="${VERSION#hotfix/}"
+          VERSION="${GITHUB_REF_NAME#release/}"
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-.*)?$ ]]; then
             echo "::error::Invalid version format: $VERSION"
             exit 1
@@ -82,43 +90,6 @@ jobs:
       - name: Run Tests
         run: mvn -B clean verify
 
-      - name: Cache Sonar packages
-        if: contains(github.ref_name, 'hotfix/')
-        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306  # v5.0.3
-        with:
-          path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
-
-      - name: Build, Test and Analyze (SonarCloud)
-        if: contains(github.ref_name, 'hotfix/')
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: mvn -B verify sonar:sonar -Dsonar.token=$SONAR_TOKEN
-
-      - name: Install and Run Semgrep
-        if: contains(github.ref_name, 'hotfix/')
-        run: |
-          pip install semgrep
-          semgrep --config .semgrep.yaml
-
-      - name: Run OWASP Dependency-Check
-        if: contains(github.ref_name, 'hotfix/')
-        run: >-
-          mvn -B org.owasp:dependency-check-maven:check
-          -DnvdApiKey=$NVD_API_KEY
-          -DfailBuildOnCVSS=7
-          -Dformats=HTML
-        env:
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-
-      - name: Upload OWASP Report
-        if: always() && contains(github.ref_name, 'hotfix/')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: owasp-dependency-check-report
-          path: target/dependency-check-report.html
-
   deploy:
     name: Deploy to Maven Central
     runs-on: ubuntu-latest
@@ -134,9 +105,7 @@ jobs:
       - name: Extract version from branch name
         id: version
         run: |
-          BRANCH_NAME="${GITHUB_REF_NAME}"
-          VERSION="${BRANCH_NAME#release/}"
-          VERSION="${VERSION#hotfix/}"
+          VERSION="${GITHUB_REF_NAME#release/}"
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Import GPG key
@@ -220,15 +189,11 @@ jobs:
           git merge --no-ff ${{ github.ref_name }} -m "Merge ${{ github.ref_name }} into $LINE_BASE_BRANCH"
           git push origin "$LINE_BASE_BRANCH"
 
-      - name: Delete previous release/hotfix branches of this line (keep current)
+      - name: Delete previous release branches of this line (keep current)
         run: |
           CURRENT_BRANCH="${{ github.ref_name }}"
           # Only branches of this version line (e.g. release/4.*), never the other line's
-          if [[ "$CURRENT_BRANCH" == hotfix/* ]]; then
-            PATTERN="hotfix/${LINE_MAJOR}.*"
-          else
-            PATTERN="release/${LINE_MAJOR}.*"
-          fi
+          PATTERN="release/${LINE_MAJOR}.*"
           git fetch origin "refs/heads/${PATTERN}:refs/remotes/origin/${PATTERN}" || true
           for branch in $(git branch -r --list "origin/${PATTERN}" | sed 's|^ *origin/||'); do
             if [[ "$branch" != "$CURRENT_BRANCH" ]]; then

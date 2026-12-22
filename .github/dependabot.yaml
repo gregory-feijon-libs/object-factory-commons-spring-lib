@@ -1,12 +1,13 @@
 ---
 # CÓPIA DE REFERÊNCIA. O GitHub lê o dependabot.yaml apenas na branch padrão (main), que já
-# contém estas mesmas duas entradas (a entrada da 3.x usa target-branch maintenance/3.x).
+# contém estas mesmas duas entradas (a da 4.x usa target-branch develop e a da 3.x, maintenance/3.x).
 # Alterações devem ser feitas no arquivo da main; este arquivo não tem efeito nesta branch.
 version: 2
 updates:
-  # Linha 4.x (Java 25 / Boot 4): sem trava de majors, sempre atualizada.
+  # Linha 4.x (Java 25 / Boot 4): sem trava de majors, sempre atualizada; PRs abrem na develop.
   - package-ecosystem: "maven"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
