@@ -14,7 +14,7 @@ import org.springframework.context.annotation.ComponentScan;
  * To disable this auto-configuration, add to your application.properties:
  * </p>
  * <pre>
- * spring.autoconfigure.exclude=io.github.gregoryfeijon.object.factory.config.ObjectFactoryCommonsAutoConfiguration
+ * spring.autoconfigure.exclude=io.github.gregoryfeijon.object.factory.commons.config.ObjectFactoryCommonsAutoConfiguration
  * </pre>
  *
  * @see io.github.gregoryfeijon.object.factory.commons.utils.factory.FactoryUtil

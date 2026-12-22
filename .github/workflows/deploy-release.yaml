@@ -11,6 +11,15 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+# Linha de versão desta branch. O arquivo é idêntico entre as linhas, exceto este bloco:
+#   develop/main (4.x):  JAVA_VERSION '25', LINE_MAJOR '4', LINE_BASE_BRANCH 'develop',         MAKE_LATEST 'true'
+#   maintenance/3.x:     JAVA_VERSION '21', LINE_MAJOR '3', LINE_BASE_BRANCH 'maintenance/3.x', MAKE_LATEST 'false'
+env:
+  JAVA_VERSION: '25'
+  LINE_MAJOR: '4'
+  LINE_BASE_BRANCH: 'develop'
+  MAKE_LATEST: 'true'
+
 jobs:
   validate:
     name: Validate Release
@@ -43,10 +52,20 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
-      - name: Setup JDK 21
+      - name: Validate version line
+        run: |
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          MAJOR="${VERSION%%.*}"
+          if [[ "$MAJOR" != "$LINE_MAJOR" ]]; then
+            echo "::error::Version $VERSION does not belong to the ${LINE_MAJOR}.x line of this branch (base: $LINE_BASE_BRANCH)"
+            exit 1
+          fi
+          echo "Version line validated: ${LINE_MAJOR}.x"
+
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654  # v5.2.0
         with:
-          java-version: '21'
+          java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
 
@@ -132,11 +151,11 @@ jobs:
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
 
-      - name: Setup JDK 21
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654  # v5.2.0
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: ${{ env.JAVA_VERSION }}
           cache: 'maven'
 
       - name: Deploy to Maven Central
@@ -153,11 +172,12 @@ jobs:
           tag_name: v${{ steps.version.outputs.VERSION }}
           name: Release ${{ steps.version.outputs.VERSION }}
           generate_release_notes: true
+          make_latest: ${{ env.MAKE_LATEST }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   merge-and-cleanup:
-    name: Merge to Main/Develop and Cleanup
+    name: Merge into line branches and Cleanup
     runs-on: ubuntu-latest
     needs: deploy
     timeout-minutes: 5
@@ -177,6 +197,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Merge to main
+        if: env.LINE_BASE_BRANCH == 'develop'
         run: |
           git fetch origin main
           git checkout main
@@ -184,20 +205,29 @@ jobs:
           git push origin main
 
       - name: Merge to develop
+        if: env.LINE_BASE_BRANCH == 'develop'
         run: |
           git fetch origin develop
           git checkout develop
           git merge --no-ff main -m "Merge main back into develop after ${{ github.ref_name }}"
           git push origin develop
 
-      - name: Delete previous release/hotfix branches (keep current)
+      - name: Merge to maintenance branch
+        if: env.LINE_BASE_BRANCH != 'develop'
+        run: |
+          git fetch origin "$LINE_BASE_BRANCH"
+          git checkout "$LINE_BASE_BRANCH"
+          git merge --no-ff ${{ github.ref_name }} -m "Merge ${{ github.ref_name }} into $LINE_BASE_BRANCH"
+          git push origin "$LINE_BASE_BRANCH"
+
+      - name: Delete previous release/hotfix branches of this line (keep current)
         run: |
           CURRENT_BRANCH="${{ github.ref_name }}"
-          # Determine branch type prefix
+          # Only branches of this version line (e.g. release/4.*), never the other line's
           if [[ "$CURRENT_BRANCH" == hotfix/* ]]; then
-            PATTERN="hotfix/*"
+            PATTERN="hotfix/${LINE_MAJOR}.*"
           else
-            PATTERN="release/*"
+            PATTERN="release/${LINE_MAJOR}.*"
           fi
           git fetch origin "refs/heads/${PATTERN}:refs/remotes/origin/${PATTERN}" || true
           for branch in $(git branch -r --list "origin/${PATTERN}" | sed 's|^ *origin/||'); do

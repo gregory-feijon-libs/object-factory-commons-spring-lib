@@ -2,10 +2,10 @@ package io.github.gregoryfeijon.object.factory.commons.utils.factory;
 
 import io.github.gregoryfeijon.object.factory.commons.exception.ApiException;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
-import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;

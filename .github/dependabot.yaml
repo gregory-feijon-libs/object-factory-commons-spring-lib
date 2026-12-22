@@ -1,11 +1,24 @@
 ---
+# O GitHub lê este arquivo apenas na branch padrão (main). Entradas com target-branch
+# atualizam outras linhas. Cópias deste arquivo em outras branches são só referência.
 version: 2
 updates:
+  # Linha 4.x (Java 25 / Boot 4): sem trava de majors, sempre atualizada.
   - package-ecosystem: "maven"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+
+  # Linha 3.x (Java 21 / Boot 3.5.x), manutenção: nada de Boot 4 / Spring 7.
+  - package-ecosystem: "maven"
+    directory: "/"
+    target-branch: "maintenance/3.x"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
     ignore:
-      - dependency-name: "org.springframework*"
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.springframework:*"
         update-types: ["version-update:semver-major"]

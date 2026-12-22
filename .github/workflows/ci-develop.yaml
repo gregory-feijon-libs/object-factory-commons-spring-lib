@@ -9,6 +9,9 @@ on:
     branches:
       - develop
 
+env:
+  JAVA_VERSION: '25'  # '21' na maintenance/3.x
+
 concurrency:
   group: ci-develop-${{ github.ref }}
   cancel-in-progress: true
@@ -24,10 +27,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup JDK 21
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654  # v5.2.0
         with:
-          java-version: '21'
+          java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
 
