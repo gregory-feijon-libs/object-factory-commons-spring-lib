@@ -7,7 +7,10 @@
     <artifactId>object-factory-commons-spring-lib</artifactId>
     <version>3.0.0</version>
     <name>object-factory-commons-spring-lib</name>
-    <description>Reusable Java utilities designed to support common application tasks.</description>
+    <description>Reusable Java utilities designed to support common application tasks. The 3.x line targets Java 21+ and
+        Spring Boot 3.x (Spring Framework 6) and is in maintenance (fixes and security updates). For Java 25 and
+        Spring Boot 4.x, use the 4.x line.
+    </description>
     <url>https://github.com/gregory-feijon-libs/object-factory-commons-spring-lib.git</url>
 
     <licenses>
@@ -171,6 +174,37 @@
 
     <build>
         <plugins>
+            <plugin>
+                <!-- guarda da linha 3.x: nada que exija Java > 21 nem Boot 4+ / Spring 7+ (ex.: PRs do Dependabot) -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.7.0</version>
+                <executions>
+                    <execution>
+                        <id>enforce-platform-line</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <enforceBytecodeVersion>
+                                    <maxJdkVersion>21</maxJdkVersion>
+                                    <message>A linha 3.x roda em Java 21: dependências com bytecode acima de Java 21 pertencem à linha 4.x.</message>
+                                </enforceBytecodeVersion>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>org.springframework.boot:*:[4.0.0,)</exclude>
+                                        <exclude>org.springframework:*:[7.0.0,)</exclude>
+                                    </excludes>
+                                    <message>A linha 3.x não aceita Spring Boot 4+ nem Spring Framework 7+ (use a linha 4.x).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
