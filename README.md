@@ -21,7 +21,7 @@ Both lines share the same coordinates, packages and API.
 <dependency>
     <groupId>io.github.gregoryfeijon</groupId>
     <artifactId>object-factory-commons-spring-lib</artifactId>
-    <version>3.0.0</version>
+    <version>3.0.1</version>
 </dependency>
 ```
 
@@ -54,6 +54,17 @@ All utilities live in `io.github.gregoryfeijon.object.factory.commons`.
 | `utils.FieldUtil`             | Reads and writes fields (including non-public ones) through a chain of strategies               |
 | `utils.enums.EnumUtil`        | Enum lookup by property or by name                                                               |
 | `exception.ApiException`      | Runtime exception thrown by the utilities                                                        |
+
+## Changelog
+
+### 3.0.1
+
+- `FieldUtil.setProtectedFieldValue`/`getProtectedFieldValue` now write and read the exact `Field` received, also
+  when it is a superclass field hidden by a field with the same name in a subclass. Before, a hidden `private` field
+  was written by name, landing on the most derived field.
+- When a field name is declared by more than one class of the target's hierarchy, the name-based setter/getter is
+  skipped and the field is accessed directly, since that accessor could belong to another field with the same name.
+  Fields with a unique name still go through their setter/getter first.
 
 ## License
 

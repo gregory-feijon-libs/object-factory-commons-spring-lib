@@ -5,7 +5,7 @@
 
     <groupId>io.github.gregoryfeijon</groupId>
     <artifactId>object-factory-commons-spring-lib</artifactId>
-    <version>3.0.0</version>
+    <version>3.0.1</version>
     <name>object-factory-commons-spring-lib</name>
     <description>Reusable Java utilities designed to support common application tasks. The 3.x line targets Java 21+ and
         Spring Boot 3.x (Spring Framework 6) and is in maintenance (fixes and security updates). For Java 25 and
