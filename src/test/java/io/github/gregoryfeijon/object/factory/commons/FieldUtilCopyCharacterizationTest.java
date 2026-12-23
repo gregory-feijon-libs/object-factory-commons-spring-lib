@@ -31,10 +31,10 @@ import static org.assertj.core.api.Assertions.entry;
  * {@code getProtectedFieldValue}/{@code setProtectedFieldValue} for each {@link Field}), fixed on the 3.0.0 baseline
  * (JDK 21).
  * <p>
- * These tests pin the observed behavior, not the ideal one. In particular, a write to a {@code private} field of a
- * superclass that is hidden by a subclass lands on the most derived field with the same name, because the last
- * strategy resolves the field by name. Changing that is a behavior change for object-factory-util and must be a
- * decision of its own, not a side effect of a platform upgrade.
+ * A write to a {@code private} field of a superclass that is hidden by a subclass used to land on the most derived
+ * field with the same name, because the last strategy resolved the field by name. That was fixed in 4.0.0 and 3.0.1:
+ * the exact {@link Field} is written, so every hidden slot keeps its own state. The two tests that pinned the old
+ * result now expect the fixed one; every other expectation is still the 3.0.0 baseline.
  */
 @DisplayName("FieldUtil characterization (field-by-field copy)")
 class FieldUtilCopyCharacterizationTest {
@@ -44,8 +44,8 @@ class FieldUtilCopyCharacterizationTest {
     class HierarchyCopyTests {
 
         @Test
-        @DisplayName("Should leave every declared field with the baseline value after a full copy")
-        void shouldCopyHierarchyExactlyAsBaseline() {
+        @DisplayName("Should copy every declared field, hidden ones included, from the same slot of the source")
+        void shouldCopyEveryHierarchySlot() {
             // Given
             CopyChild source = new CopyChild("src", 1);
             CopyChild destination = new CopyChild("dest", 2);
@@ -54,13 +54,14 @@ class FieldUtilCopyCharacterizationTest {
             copyAllFields(source, destination);
 
             // Then
+            assertThat(snapshot(destination)).isEqualTo(snapshot(source));
             assertThat(snapshot(destination)).containsExactly(
-                    entry("CopyChild.name", "src-gp-name"),
+                    entry("CopyChild.name", "src-c-name"),
                     entry("CopyChild.version", 1),
-                    entry("CopyParent.name", "dest-p-name"),
+                    entry("CopyParent.name", "src-p-name"),
                     entry("CopyParent.label", "src-p-label"),
                     entry("CopyGrandParent.code", "src-gp-code"),
-                    entry("CopyGrandParent.name", "dest-gp-name"),
+                    entry("CopyGrandParent.name", "src-gp-name"),
                     entry("CopyGrandParent.label", "src-gp-label"));
         }
 
@@ -80,8 +81,8 @@ class FieldUtilCopyCharacterizationTest {
         }
 
         @Test
-        @DisplayName("setProtectedFieldValue on a hidden private superclass field should write the most derived field")
-        void shouldWriteMostDerivedFieldWhenPrivateSuperclassFieldIsHidden() {
+        @DisplayName("setProtectedFieldValue on a hidden private superclass field should write the declaring class field")
+        void shouldWriteDeclaringClassFieldWhenPrivateSuperclassFieldIsHidden() {
             // Given
             CopyChild destination = new CopyChild("dest", 2);
             Field parentName = getField(CopyParent.class, "name");
@@ -91,8 +92,8 @@ class FieldUtilCopyCharacterizationTest {
 
             // Then
             assertThat(snapshot(destination))
-                    .containsEntry("CopyChild.name", "written")
-                    .containsEntry("CopyParent.name", "dest-p-name")
+                    .containsEntry("CopyChild.name", "dest-c-name")
+                    .containsEntry("CopyParent.name", "written")
                     .containsEntry("CopyGrandParent.name", "dest-gp-name");
         }
 
