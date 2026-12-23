@@ -1,48 +1,65 @@
 # Contexto do projeto object-factory-commons-spring-lib
 
-> Mantido pelo agente requirements-planner. Última atualização: 2026-12-22 (tarefa upgrade-java-and-spring-version, revisão do plano: ecossistema A2/A3).
+> Mantido pelo agente requirements-planner. Última atualização: 2026-12-22 (tarefa upgrade-java-and-spring-version,
+> fechamento: linha 4.0.0 implementada).
 
 ## Propósito
 Biblioteca Java publicada no Maven Central como `io.github.gregoryfeijon:object-factory-commons-spring-lib`
-(versão atual no pom: `3.0.0`, licença MIT). Reúne utilitários genéricos de reflection, enum, acesso a campos e
-lookup estático de beans Spring. Não tem estado de negócio, não expõe endpoints nem acessa I/O.
+(licença MIT). Reúne utilitários genéricos de reflection, enum, acesso a campos e lookup estático de beans Spring. Não
+tem estado de negócio, não expõe endpoints nem acessa I/O.
 
 Consumidores: somente projetos próprios do autor (por isso breaking changes de API são aceitáveis e já foram feitos,
-ex.: split do `ReflectionUtil` na 3.0.0). Não há dependências upstream além do classpath Spring da aplicação
-consumidora. Consumidores diretos conhecidos: `serializer-provider-spring-lib` (A2) e `object-factory-util-spring-lib`
-(A3); ver "Ecossistema / libs relacionadas".
+ex.: split do `ReflectionUtil` na 3.0.0). Consumidores diretos conhecidos: `serializer-provider-spring-lib` (A2) e
+`object-factory-util-spring-lib` (A3); ver "Ecossistema".
 
-Linhas de versão planejadas: 3.x = Java 21 / Spring Boot 3.5.x (manutenção na branch `maintenance/3.x`);
-4.0.0 = Java 25 / Spring Boot 4.2.1 (trabalho na branch `chore/upgrade-java-and-spring-version`).
+### Linhas de versão
+| Versão da lib | Java | Spring Boot | Spring Framework | Branch base | Situação |
+|---|---|---|---|---|---|
+| 4.x | 25+ | 4.x (build com 4.2.1) | 7.x (7.1.1) | `develop` -> `main` | ativa |
+| 3.x | 21+ | 3.5.x (3.5.16) | 6.2.x | `maintenance/3.x` | manutenção (correções e CVEs) |
 
-## Stack
-- Java 21 (`java.version`, usado em `maven.compiler.source/target/release` e no `<source>/<target>` do compiler plugin).
-- **Sem parent POM e sem import de BOM do Spring Boot.** Cada versão é fixada à mão:
-  - `org.springframework:spring-context` **6.2.19** (versão literal, não segue a propriedade do Boot).
-  - `org.springframework.boot:spring-boot-autoconfigure` `${spring.starter.version}` = **3.5.16**.
-  - `spring-boot-autoconfigure-processor` 3.5.16, `optional` (gera metadata de auto-config).
-  - `spring-boot-starter-test` 3.5.16, `test` (traz JUnit Jupiter, AssertJ, Mockito, spring-test).
-  - `lombok` `${lombok.version}` = 1.18.48, `provided` + `optional`; também em `annotationProcessorPaths`.
-  - `slf4j-api` 2.0.20, `provided`.
-  - `commons-lang3` 3.21.0 (compile — única dependência de runtime não-Spring).
-  - `dependencyManagement`: import de `log4j-bom` 2.26.1 só para forçar versão sem CVE (GHSA-qv9r-c865-cp47) na
-    transitiva do starter-test.
-- Plugins de build (todos com versão explícita):
-  - `maven-compiler-plugin` 3.16.0 (Lombok no annotation processor path; `showDeprecation=true` via propriedade).
-  - `central-publishing-maven-plugin` 0.12.0 (`extensions=true`, `publishingServerId=central`).
-  - `maven-source-plugin` 3.4.0 (`jar`), `maven-javadoc-plugin` 3.12.0 (`jar`, `failOnError=false`).
-  - `jacoco-maven-plugin` `${jacoco.version}` = 0.8.16 (`prepare-agent` + `report` na fase `test`, saída em
-    `target/site/jacoco`, excludes `**/config/**`, `**/exception/**`).
-  - `sonar-maven-plugin` `${sonar.plugin.version}` = 5.8.0.7211.
-  - **Surefire não é declarado**: vem do super-POM do Maven (wrapper aponta Maven 3.9.11). Não há `argLine` próprio;
-    o `argLine` é o que o JaCoCo `prepare-agent` injeta.
-- Perfil `release`: só adiciona `maven-gpg-plugin` 3.2.8 (`sign` na fase `verify`, `--batch --pinentry-mode loopback`).
-- `distributionManagement` aponta para `central.sonatype.com` (staging e snapshots), id `central`.
-- Maven Wrapper 3.3.4 (`distributionType=only-script`), Maven 3.9.11.
-- Rodar: `./mvnw clean verify` (build + testes + jacoco). Sempre usar `clean` (ver Armadilhas).
+Mesmo groupId/artifactId e mesmos pacotes Java nas duas linhas; a API pública é idêntica (comparada por
+`javap -protected -s` entre 3.0.0 e 4.0.0). A tabela também está no `README.md` das duas linhas.
+Este documento descreve a **linha 4.x** (estado da `chore/upgrade-java-and-spring-version` / `develop`); diferenças da
+3.x estão em "Linha 3.x".
+
+## Stack (linha 4.x, versão 4.0.0)
+- Java 25: só `maven.compiler.release=${java.version}` (25). Não há mais `source`/`target`.
+- **Sem parent POM; BOM importado**: `org.springframework.boot:spring-boot-dependencies` `${spring-boot.version}` =
+  **4.2.1** em `dependencyManagement` (import, não parent, para não herdar config de plugin de aplicação). Nenhuma
+  dependência tem versão fixada à mão. Resolve Spring Framework 7.1.1, log4j2 2.26.1 (por isso o `log4j-bom` saiu),
+  Lombok 1.18.48.
+- Dependências: `spring-context`, `org.jspecify:jspecify` (declarada de propósito: o código importa
+  `org.jspecify.annotations.NonNull`), `spring-boot-autoconfigure`, `lombok` (`provided`+`optional`), `slf4j-api`
+  (`provided`), `commons-lang3` (única dependência de runtime não-Spring), `spring-boot-starter-test` (`test`).
+- **Não há `spring-boot-autoconfigure-processor`**: saiu na 4.0.0. Ele nunca rodou (com `annotationProcessorPaths`
+  configurado o javac não procura processadores no classpath) e o jar nunca teve `spring-autoconfigure-metadata.properties`,
+  nem na 3.0.0. Ligá-lo mudaria o conteúdo do jar; foi decidido não ligar.
+- Plugins (versão explícita):
+  - `maven-enforcer-plugin` 3.7.0, `validate`: `requireJavaVersion [25,)` e `bannedDependencies` (`searchTransitive`)
+    contra `org.springframework.boot:*:(,4.0.0)`, `org.springframework:*:(,7.0.0)` e
+    `com.fasterxml.jackson.core:jackson-databind`. Qualquer comando Maven com JDK < 25 falha de propósito.
+  - `maven-compiler-plugin` 3.16.0 com `annotationProcessorPathsUseDepMgmt=true` (Lombok do processor sem versão, segue o
+    BOM — evita desalinhar Lombok da API e do processor quando o BOM sobe); `showDeprecation=true` via propriedade.
+  - `maven-dependency-plugin` 3.11.0, goal `properties` (expõe `${org.mockito:mockito-core:jar}`).
+  - `maven-surefire-plugin` 3.5.6 com `<argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>`; a
+    propriedade `<argLine></argLine>` vazia é o fallback quando o JaCoCo não roda (sem ela a JVM de teste recebe o
+    literal `@{argLine}`).
+  - `jacoco-maven-plugin` 0.8.16, `central-publishing-maven-plugin` 0.12.0, `maven-source-plugin` 3.4.0,
+    `maven-javadoc-plugin` 3.12.0 (`failOnError=false`, mantido de propósito), `sonar-maven-plugin` 5.9.0.7382.
+- Perfil `release`: `maven-gpg-plugin` 3.2.8 (`sign` em `verify`, `--batch --pinentry-mode loopback`).
+- Maven Wrapper 3.3.4, Maven 3.9.11 (roda bem no JDK 25).
+- Rodar local (o `JAVA_HOME` global da máquina do autor é o JDK 21; não alterar PATH/`JAVA_HOME` global, definir por
+  comando):
+  - Git Bash, 4.x: `JAVA_HOME="C:/Program Files/Java/jdk-25.0.5.1" ./mvnw clean verify`
+  - PowerShell, 4.x: `$env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.5.1'; .\mvnw.cmd clean verify`
+  - 3.x: o mesmo com `C:/Program Files/Java/jdk-21`. A variável de usuário `JAVA_HOME_25` existe, mas sessões antigas
+    podem não enxergá-la.
+  Sempre usar `clean` (ver Armadilhas).
 
 ## Arquitetura
-Pacote raiz `io.github.gregoryfeijon.object.factory.commons` (todos os pacotes têm `package-info.java` com javadoc):
+Pacote raiz `io.github.gregoryfeijon.object.factory.commons` (todos os pacotes têm `package-info.java` com javadoc; sem
+`@NullMarked`):
 
 ```
 commons
@@ -70,83 +87,78 @@ Classes de utilitário são `final` com `@NoArgsConstructor(access = PRIVATE)` (
 - `FactoryUtil` (static): `getBean(Class)`, `getBeanFromName(String, Class)`, `getBeansOfType(Class)`,
   `getBeanOptional(Class)`, `getBeanOptional(String, Class)`, `isContextInitialized()`. Contexto guardado em
   `static AtomicReference<ApplicationContext>` com CAS (primeiro contexto vence; um segundo diferente só gera `warn`).
-  Erros viram `ApiException`; variantes `Optional` nunca lançam.
+  Erros viram `ApiException`; variantes `Optional` nunca lançam. `setApplicationContext` tem o parâmetro anotado com
+  `org.jspecify.annotations.NonNull` (na 3.x, `org.springframework.lang.NonNull`); sem efeito binário.
 - `ReflectionUtil`, `ReflectionComparator`, `DynamicAccessorUtil`, `PropertyCopier`, `ReflectionTypeUtil`,
   `FieldUtil`, `EnumUtil` — ver árvore acima.
 - `ApiException`.
-- **Não existe** anotação `@ObjectConstructor` nem qualquer outra anotação pública neste repositório (verificado por
-  busca no código em 2026-12-22). Ela mora na A3 (`object-factory-util-spring-lib`,
-  `io.github.gregoryfeijon.object.factory.util.domain.annotation`).
+- **Não existe** `@ObjectConstructor` nem outra anotação pública aqui: ela mora na A3
+  (`io.github.gregoryfeijon.object.factory.util.domain.annotation`).
 
 ## Auto-configuração
-- `ObjectFactoryCommonsAutoConfiguration`: `@AutoConfiguration` (`org.springframework.boot.autoconfigure`) +
-  `@ComponentScan(basePackages = "io.github.gregoryfeijon.object.factory.commons")`. Na prática só registra `FactoryUtil`.
+- `ObjectFactoryCommonsAutoConfiguration`: `@AutoConfiguration` (`org.springframework.boot.autoconfigure`, mesmo pacote
+  no Boot 4) + `@ComponentScan(basePackages = "io.github.gregoryfeijon.object.factory.commons")`. Na prática só registra
+  `FactoryUtil`. O `@ComponentScan` foi mantido de propósito: trocar por `@Import(FactoryUtil.class)` mudaria o que entra
+  no contexto do consumidor.
 - Registro: `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
-  (uma linha, FQN da classe). **Não há `spring.factories`.**
-- Classes Spring usadas no código principal:
-  - Boot: apenas `org.springframework.boot.autoconfigure.AutoConfiguration`.
-  - Framework: `context.annotation.ComponentScan`, `context.ApplicationContext`, `context.ApplicationContextAware`,
-    `beans.BeansException`, `stereotype.Component`, `lang.NonNull` (em `FactoryUtil.setApplicationContext`),
-    `util.CollectionUtils`, `util.StringUtils`, `util.ObjectUtils`, `util.ReflectionUtils`
-    (`getAllDeclaredMethods` em `ReflectionUtil`).
+  (uma linha, FQN da classe). Sem `spring.factories`. Descoberta confirmada no Boot 4.2.1 por teste
+  (`ImportCandidates.load`).
+- Para desligar: `spring.autoconfigure.exclude=io.github.gregoryfeijon.object.factory.commons.config.ObjectFactoryCommonsAutoConfiguration`
+  (o javadoc da classe tinha o FQN errado, sem `.commons`; corrigido nas duas linhas).
+- Classes Spring no código principal: Boot só `AutoConfiguration`; Framework `ComponentScan`, `ApplicationContext`,
+  `ApplicationContextAware`, `BeansException`, `Component`, `CollectionUtils`, `StringUtils`, `ObjectUtils`,
+  `ReflectionUtils.getAllDeclaredMethods`. Nenhum `org.springframework.lang.*` no código da 4.x.
 - commons-lang3: `ClassUtils` (ReflectionTypeUtil, DynamicAccessorUtil), `reflect.FieldUtils` (FieldUtil).
 
 ## Jackson
-**Nenhum uso de Jackson** (`com.fasterxml.jackson.*` ou `tools.jackson.*`) no código principal ou de teste, e nenhuma
-dependência Jackson declarada. Também não há `javax.*`/`jakarta.*`. A migração para Jackson 3 não afeta o código desta
-lib; só pode aparecer como transitiva de `spring-boot-starter-test` (escopo test). A configuração de Jackson da família
-já mora na A2 (`serializer-provider-spring-lib`, `JacksonCustomizationAutoConfiguration`) e não usa nada desta lib.
+Nenhum uso de Jackson no código ou nos testes e nenhuma dependência Jackson declarada. Na 4.x o enforcer proíbe
+`com.fasterxml.jackson.core:jackson-databind` (Jackson 2) inclusive transitivo. `com.fasterxml.jackson.core:jackson-annotations`
+pode aparecer como transitiva do Jackson 3 (groupId antigo por desenho) e não viola a regra. A configuração de Jackson da
+família já mora na A2 (`JacksonCustomizationAutoConfiguration`) e não usa nada desta lib.
 
 ## Ecossistema / libs relacionadas
-Cadeia de consumo (em série, sempre por versões publicadas no Central, sem SNAPSHOT):
+Cada lib da cadeia é tratada isoladamente: os módulos menores existem para serem reaproveitados em outros projetos além
+do principal. O "projeto principal", no sentido do autor, é a A3 (`object-factory-util-spring-lib`), que compila o que as
+três libs fazem; esta lib é um módulo dela. Upgrades de versão se fazem lib a lib, mantendo a usabilidade para quem
+depende de cada uma.
+
+Cadeia de consumo (sempre por versões publicadas no Central, sem SNAPSHOT):
 `object-factory-commons-spring-lib` (A1, esta) -> `serializer-provider-spring-lib` (A2) ->
 `object-factory-util-spring-lib` (A3) -> `twil-cdr-lib-domain` 3.x (B) -> `twil-cdr-back-adapter` 2.0.0 (C).
-Repositórios locais irmãos: `D:\Projetos\Java\pessoais\libs\spring\{serializer-provider,object-factory-util}-spring-lib`.
-Levantamento feito em 2026-12-22 nas branches `release/3.0.0` (versão 3.0.0) das duas.
+Repositórios irmãos: `D:\Projetos\Java\pessoais\libs\spring\{serializer-provider,object-factory-util}-spring-lib`.
+Levantamento de 2026-12-22, nas branches `release/3.0.0` das duas (ainda Java 21 / Boot 3.5.16, dependendo da A1 3.0.0).
 
 **Papéis**
 - **A1**: utilitários de reflection/tipos/enum/campos e lookup estático de beans (`FactoryUtil`).
 - **A2 `serializer-provider-spring-lib`**: serialização Gson/Jackson trocável em runtime (`SerializerProvider`,
-  `SerializerAdapter`, `GsonAdapter`, `JacksonAdapter`), adapters/factories Gson, customização de Jackson
-  (`JacksonCustomizationAutoConfiguration`: `EnumCustomizationModule` + `JsonExcludeIntrospector`, via
-  `Jackson2ObjectMapperBuilderCustomizer`), clone binário com allowlist (`SerializationUtil`, `SafeObjectInputStream`).
-  Auto-configs: `JacksonCustomizationAutoConfiguration` e `SerializerProviderAutoConfiguration` (esta inicializa o
-  `SerializerProvider` num `ApplicationRunner`, com `@ComponentScan` só do pacote da A2).
+  `SerializerAdapter`, `GsonAdapter`, `JacksonAdapter`), customização de Jackson (`JacksonCustomizationAutoConfiguration`),
+  clone binário com allowlist (`SerializationUtil`, `SafeObjectInputStream`). Inicializa o `SerializerProvider` num
+  `ApplicationRunner`.
 - **A3 `object-factory-util-spring-lib`**: cópia profunda de objetos/coleções (`ObjectFactoryUtil` + `internal/**`),
   anotações `@ObjectConstructor`, `@ObjectCopyExclude`, `@ObjectCopyExclusions`, `@FieldCopyName`. Sem auto-config.
 
-**Dependências entre elas** (versões literais, sem BOM, nas três): A2 declara
-`io.github.gregoryfeijon:object-factory-commons-spring-lib:3.0.0`; A3 declara essa e
-`io.github.gregoryfeijon:serializer-provider-spring-lib:3.0.0`. Ambas fixam `spring-context` 6.2.19 e starters Boot
-3.5.16 (A2: `spring-boot-starter-json`; A3: `spring-boot-starter-validation`), Jackson 2.22.x (A2), Gson 2.15.0 (A2),
-`hibernate-core` 6.6.59.Final `provided`.
-
-**O que A2/A3 usam desta lib** (grep de `io.github.gregoryfeijon.object.factory.commons`):
-- A2 main: `FactoryUtil.getBeansOfType` (beans `Gson` e `ObjectMapper`) e `FactoryUtil.getBean`
-  (`SerializerProviderProperties`) em `SerializerProvider`; `EnumUtil.getEnumOrNull(Class, Function, Object)` em
-  `SerializerProvider`; `ReflectionTypeUtil.isSimpleType` em `SafeObjectInputStream` — **é a allowlist de segurança da
-  desserialização binária**: mudar o conjunto de `getWrapperTypes()`/`isSimpleType` muda o que a A2 aceita.
+**O que A2/A3 usam desta lib** (contrato fixado pelos testes de caracterização e de consumidor):
+- A2 main: `FactoryUtil.getBeansOfType` e `getBean`; `EnumUtil.getEnumOrNull(Class, Function, Object)`;
+  `ReflectionTypeUtil.isSimpleType` em `SafeObjectInputStream` — **é a allowlist de segurança da desserialização
+  binária**: mudar `getWrapperTypes()`/`isSimpleType` muda o que a A2 aceita.
 - A3 main: `FieldUtil.setProtectedFieldValue`/`getProtectedFieldValue` (cópia campo a campo; a A3 filtra só
-  `static final`, então escreve em `final` de instância pelo caminho de deep reflection); `ReflectionUtil.getFieldsAsCollection(Object, Supplier)`
-  (a **ordem** — classe concreta primeiro, depois superclasses — sustenta o mapeamento com field hiding);
-  `ReflectionTypeUtil.getRawType`, `isClassMapCollection`, `isCollection`, `isPrimitiveOrEnum`, `isWrapperType`,
-  `isSimpleType`, `defaultValueFor`.
-- Testes de A2 (3 classes) e A3 (6 classes): registram `FactoryUtil` à mão, como classe de componente em
-  `@SpringBootTest(classes = {FactoryUtil.class, TestSerializerConfiguration.class})`, ou via `@Bean new FactoryUtil()`
-  (`FactoryUtilTestConfig` da A2). Não usam a auto-config da A1 nem resetam o estado estático do `FactoryUtil`.
+  `static final`, então escreve em `final` de instância pelo caminho de deep reflection);
+  `ReflectionUtil.getFieldsAsCollection(Object, Supplier)` (a **ordem** — classe concreta primeiro, depois superclasses —
+  sustenta o mapeamento com field hiding); `ReflectionTypeUtil.getRawType`, `isClassMapCollection`, `isCollection`,
+  `isPrimitiveOrEnum`, `isWrapperType`, `isSimpleType`, `defaultValueFor`.
+- Testes de A2/A3: registram `FactoryUtil` à mão (`@SpringBootTest(classes = {FactoryUtil.class, ...})` ou
+  `@Bean new FactoryUtil()`), sem a auto-config da A1 e sem resetar o estado estático.
 - Não usados pelos irmãos: `ReflectionComparator`, `DynamicAccessorUtil`, `PropertyCopier`, a parte de
-  getters/setters/métodos do `ReflectionUtil`, `FactoryUtil.getBeanFromName/getBeanOptional`, a
-  `ApiException` desta lib (A2 e A3 têm `ApiException` própria em pacote próprio).
+  getters/setters/métodos do `ReflectionUtil`, `getBeanFromName/getBeanOptional`, a `ApiException` desta lib.
 
 **Acoplamentos que importam**
 - Comunicação só por chamadas estáticas e pelo `ApplicationContext` estático do `FactoryUtil`. Nenhuma ordem de
-  auto-configuração entre A1 e A2: a A2 só consulta o `FactoryUtil` depois do refresh (no `ApplicationRunner`), quando o
-  `ApplicationContextAware` já rodou. Em aplicação real (B/C), o `FactoryUtil` vem da auto-config da A1.
-- Contrato mínimo exigido pelos irmãos: FQN e assinaturas dos membros acima; `FactoryUtil` concreto, público, com
-  construtor público sem argumentos, registrável sem a auto-config; `getBean` falhando com a `ApiException` da A1.
-- Fora da A1, para as etapas seguintes: a A2 usa APIs de Jackson 2/Boot 3 (`Jackson2ObjectMapperBuilderCustomizer`,
+  auto-configuração entre A1 e A2 (a A2 consulta o `FactoryUtil` depois do refresh).
+- Contrato mínimo: FQN e assinaturas dos membros acima; `FactoryUtil` público, concreto, com construtor público sem
+  argumentos, registrável sem a auto-config; `getBean` falhando com a `ApiException` da A1.
+- Para as etapas A2/A3 (fora desta lib): a A2 usa APIs Jackson 2/Boot 3 (`Jackson2ObjectMapperBuilderCustomizer`,
   `Jackson2ObjectMapperBuilder`, `com.fasterxml.jackson.databind.*`) e `org.springframework.lang.Nullable`, e publica
-  `application.yml` no jar com `spring.main.allow-bean-definition-overriding: true`. Nada disso é responsabilidade da A1.
+  `application.yml` no jar com `spring.main.allow-bean-definition-overriding: true`.
 
 ## Integrações externas
 Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`, projectKey
@@ -155,91 +167,148 @@ Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`
 ## Convenções do projeto
 - Utilitários estáticos, `final`, construtor privado via Lombok; logging via `@Slf4j`.
 - Validação de argumentos lança `ApiException` (não `IllegalArgumentException`).
-- Padrão Strategy em cadeia de fallback: `FieldUtil` (setter/getter → VarHandle via `MethodHandles.privateLookupIn` →
+- Strategy em cadeia de fallback: `FieldUtil` (setter/getter -> VarHandle via `MethodHandles.privateLookupIn` ->
   `FieldUtils.write/readField(..., forceAccess=true)`) e `DynamicAccessorUtil` (lista `SetterConversionStrategy`).
-- Caches de reflection em `ConcurrentHashMap` (`ReflectionUtil`: GETTER/SETTER/ALL_METHODS; `ReflectionTypeUtil`:
-  SIMPLE_TYPE/WRAPPER/ARRAY_PRIMITIVE_OR_WRAPPER).
-- Listas retornadas por `ReflectionUtil` são mutáveis de propósito.
+- Caches de reflection em `ConcurrentHashMap`. Listas retornadas por `ReflectionUtil` são mutáveis de propósito.
 - Javadoc em inglês e completo em toda API pública; `@SuppressWarnings("java:Sxxxx")` pontuais para Sonar.
-- Evitar `synchronized` (justificativa: virtual threads) — usar atômicos.
-- Mensagens de commit no formato `[UPDATE] ...`.
+- Evitar `synchronized` (virtual threads) — usar atômicos.
+- Nulidade: anotações JSpecify pontuais, sem `@NullMarked`.
+- Commits no formato `[UPDATE] ...`.
+- Workflows e dependabot: o arquivo é **idêntico entre as linhas, exceto o bloco `env`** (ver Configuração e deploy).
 
 ## Testes
-- ~250 métodos `@Test`/`@ParameterizedTest` em 8 classes; com expansão de parametrizados ≈ 308 execuções (todas verdes
-  na última medição registrada). Classes: `FactoryUtilTest` (32), `ReflectionTypeUtilTest` (50),
-  `ReflectionComparatorTest` (35), `ReflectionUtilTest` (34), `DynamicAccessorUtilTest` (32), `EnumUtilTest` (28),
-  `FieldUtilTest` (27), `PropertyCopierTest` (12).
-- Frameworks: JUnit 5 (Jupiter + params), AssertJ, Mockito (via `spring-boot-starter-test`).
-- Estilo: `@Nested` + `@DisplayName` em tudo, Given/When/Then, AssertJ (`assertThat`, `assertThatThrownBy`).
-- Spring: só `FactoryUtilTest` sobe contexto — `@SpringBootTest` + `@Import(FactoryUtilTestConfig.class)`.
-  `TestApplication` (`@SpringBootApplication`) fica no pacote raiz de teste. `FactoryUtilTestConfig`
-  (`@TestConfiguration`) declara `@Bean factoryUtil`, `testService`, `anotherTestService`.
-  O teste lê/escreve o `AtomicReference` estático do `FactoryUtil` via `Field.setAccessible(true)` para salvar e
-  restaurar o contexto entre testes, e usa `Mockito.mock(ApplicationContext)` (`MockFactory`) para o caminho de erro.
-- Fixtures reutilizáveis: `domain/**` (POJOs Lombok, records, enums, genéricos/wildcards), `service/**`,
-  `utils/TestObjectFactory`, `MockFactory`, `ParameterizedTestSources`, `CustomAssertions`, `TestUtil`.
-- Sem `src/test/resources`.
-- Cobertura: JaCoCo XML em `target/site/jacoco/jacoco.xml` consumido pelo Sonar. Exclusões:
-  Sonar `**/config/**, **/exception/**, **/package-info.java`; JaCoCo `**/config/**, **/exception/**`.
-  Gaps conhecidos e aceitos: caminhos em que todas as estratégias de `FieldUtil` falham; catches de
-  `InvocationTargetException/IllegalAccessException` em `DynamicAccessorUtil`; ramos inalcançáveis em
-  `ReflectionComparator`; 1 branch em `EnumUtil.isMatchingEnum`.
+- Linha 4.x: **447 execuções**, todas verdes no JDK 25 (308 originais, sem alteração de asserção, + 139 novas). Linha
+  3.x: 308 (a baseline).
+- Frameworks: JUnit 6 (Jupiter + params, via starter-test do Boot 4), AssertJ, Mockito (carregado como `-javaagent`, sem
+  self-attach).
+- Estilo: `@Nested` + `@DisplayName`, Given/When/Then, AssertJ.
+- Classes originais: `FactoryUtilTest`, `ReflectionTypeUtilTest`, `ReflectionComparatorTest`, `ReflectionUtilTest`,
+  `DynamicAccessorUtilTest`, `EnumUtilTest`, `FieldUtilTest`, `PropertyCopierTest`.
+- Caracterização (fixadas primeiro na 3.0.0 / JDK 21, passam iguais na 4.x), em `...commons`:
+  `FieldUtilCharacterizationTest` (campo `final` de instância, `static final`), `FieldUtilCopyCharacterizationTest`
+  (cópia campo a campo como a A3 faz, inclusive o defeito de field hiding — ver Armadilhas),
+  `ReflectionUtilCharacterizationTest` (getters/setters/métodos em hierarquia e ordem de `getFieldsAsCollection` com
+  campo ocultado), `ReflectionTypeUtilCharacterizationTest` e `ReflectionTypeUtilConsumerContractCharacterizationTest`
+  (`getWrapperTypes`/`isSimpleType` = allowlist da A2 e demais métodos usados pela A3),
+  `PropertyNameDerivationCharacterizationTest` (nomes de propriedade de borda). Domínio em
+  `commons/domain/characterization/**`.
+- Contexto Boot 4 e contrato dos consumidores, em `io.github.gregoryfeijon.object.factory.consumer` (fora do pacote da
+  lib de propósito, para o scan da `@SpringBootApplication` de teste não pegar a lib):
+  `ObjectFactoryCommonsAutoConfigurationTest` (`ApplicationContextRunner` + `AutoConfigurations.of`, `ImportCandidates`,
+  `spring.autoconfigure.exclude`), `FactoryUtilStandaloneComponentTest` (`FactoryUtil` como classe de componente e como
+  `@Bean new FactoryUtil()`, como A2/A3 fazem), `FactoryUtilSpringBootTestRegistrationTest`
+  (`@SpringBootTest(classes = {FactoryUtil.class, ...})`). Apoio: `GreetingConfiguration`/`GreetingService` (sem
+  estereótipo, de propósito, para não entrar no scan) e as extensões JUnit `FactoryUtilContextIsolation` (salva/zera/
+  restaura o `AtomicReference` estático por método) e `FactoryUtilClassContextIsolation` (por classe, para
+  `@SpringBootTest`).
+- `FactoryUtilTest` continua com os próprios helpers de reflexão no `contextRef` (não migrado para a extensão para não
+  sujar o diff de testes originais).
+- Spring nos testes originais: `FactoryUtilTest` com `@SpringBootTest` + `@Import(FactoryUtilTestConfig.class)`;
+  `TestApplication` no pacote raiz de teste.
+- Fixtures: `domain/**`, `service/**`, `utils/TestObjectFactory`, `MockFactory`, `ParameterizedTestSources`,
+  `CustomAssertions`, `TestUtil`. Sem `src/test/resources`.
+- Cobertura (JaCoCo XML em `target/site/jacoco/jacoco.xml`, lido pelo Sonar), igual ou maior que a baseline 3.0.0;
+  FieldUtil subiu para 46/49 linhas e 11/12 branches. Exclusões: Sonar `**/config/**, **/exception/**,
+  **/package-info.java`; JaCoCo `**/config/**, **/exception/**`. Gaps aceitos: caminhos em que todas as estratégias do
+  `FieldUtil` falham; catches de `InvocationTargetException/IllegalAccessException` em `DynamicAccessorUtil`; ramos
+  inalcançáveis em `ReflectionComparator`; 1 branch em `EnumUtil.isMatchingEnum`, `ReflectionUtil` e `FieldUtil`.
 
 ## Configuração e deploy
-- Fluxo de branches: branch de trabalho → PR para `develop` → branch `release/X.Y.Z` (ou `hotfix/X.Y.Z`) criada
-  manualmente no GitHub dispara a publicação.
-- `.github/workflows/ci-develop.yaml` (push/PR em `develop`): JDK **21** Temurin; `mvn -B clean verify sonar:sonar`
-  (`SONAR_TOKEN`); Semgrep com `.semgrep.yaml`; OWASP `dependency-check-maven:check` com `-DfailBuildOnCVSS=7`
-  (`NVD_API_KEY`); upload do relatório.
-- `.github/workflows/deploy-release.yaml` (push em `release/**`, `hotfix/**`):
-  1. `validate`: valida nome da branch e formato semver; **exige versão do pom == versão do nome da branch**;
-     JDK 21; `mvn -B clean verify`; em hotfix roda também Sonar, Semgrep e OWASP.
-  2. `deploy`: importa chave GPG (`GPG_PRIVATE_KEY`), JDK 21, `mvn clean deploy -P release --settings
-     .github/maven-settings.xml -DskipTests` (`MAVEN_GPG_KEYNAME`, `MAVEN_GPG_PASSPHRASE`, `OSSRH_USERNAME`,
-     `OSSRH_PASSWORD` → `SONATYPE_USERNAME/PASSWORD`); cria GitHub Release com tag `vX.Y.Z`.
-  3. `merge-and-cleanup`: com `BYPASS_TOKEN`, merge `--no-ff` da release em `main`, depois `main` em `develop`, e
-     **apaga todas as outras branches `release/*` (ou `hotfix/*`) remotas**.
-- `.github/maven-settings.xml`: server `central` com credenciais por env; perfil `signing` ativo com `gpg.keyname`/
-  `gpg.passphrase` por env.
-- `.github/dependabot.yaml`: Maven semanal, até 5 PRs, **ignora majors de `org.springframework*`**.
+**Fluxo de branches (decisão do autor, 2026-12-22)**
+- Linha 4.x: branch de trabalho -> PR para `develop` -> `release/X.Y.Z` criada manualmente no GitHub **só a partir da
+  `develop`** -> publicação -> merge `--no-ff` da release em `main` -> merge `main` -> `develop` (sincronização por ORT).
+- Linha 3.x: branch de trabalho -> PR para `maintenance/3.x` -> `release/3.Y.Z` criada da `maintenance/3.x` ->
+  publicação -> merge só em `maintenance/3.x` (não toca `main`/`develop`).
+- Não existe mais `hotfix/*`. Branch padrão do GitHub: `main`.
+
+**Workflows** (o GitHub executa o YAML da ref que recebeu o push; cada linha tem sua cópia, idêntica exceto o `env`):
+- `.github/workflows/ci-develop.yaml`: push/PR em `develop` e `maintenance/**`; `env.JAVA_VERSION` (25 na 4.x, 21 na
+  3.x); `mvn -B clean verify sonar:sonar` (`SONAR_TOKEN`), Semgrep (`.semgrep.yaml`), OWASP
+  `dependency-check-maven:check -DfailBuildOnCVSS=7` (`NVD_API_KEY`), upload do relatório. **É o único lugar com análise
+  de segurança** (Sonar/Semgrep/OWASP saíram do deploy junto com o hotfix).
+- `.github/workflows/deploy-release.yaml`: push em `release/**`. Bloco `env`:
+  `JAVA_VERSION` / `LINE_MAJOR` / `LINE_BASE_BRANCH` / `MAKE_LATEST` = `25`/`4`/`develop`/`true` na 4.x e
+  `21`/`3`/`maintenance/3.x`/`false` na 3.x.
+  1. `validate`: nome `release/*`; **HEAD da release contido em `origin/$LINE_BASE_BRANCH`**
+     (`git merge-base --is-ancestor HEAD origin/$LINE_BASE_BRANCH` — proíbe commit direto na release e release criada
+     de outra base); semver; **major == `LINE_MAJOR`**; versão do pom == versão da branch; `mvn -B clean verify`.
+  2. `deploy`: importa GPG (`GPG_PRIVATE_KEY`), `mvn clean deploy -P release --settings .github/maven-settings.xml
+     -DskipTests` (`GPG_KEYNAME`, `GPG_PASSPHRASE`, `OSSRH_USERNAME`/`OSSRH_PASSWORD`); GitHub Release `vX.Y.Z` com
+     `make_latest: ${{ env.MAKE_LATEST }}` (uma 3.x publicada depois não vira "latest").
+  3. `merge-and-cleanup` (`BYPASS_TOKEN`): se `LINE_BASE_BRANCH == develop`, merge em `main` e `main` em `develop`;
+     senão, merge só em `LINE_BASE_BRANCH`. Limpeza apaga só `release/${LINE_MAJOR}.*` diferentes da atual.
+- `.github/maven-settings.xml`: server `central` com credenciais por env; perfil `signing` com `gpg.*` por env.
 - Actions fixadas por SHA (checkout v6.0.2, setup-java v5.2.0, cache v5.0.3, upload-artifact v4.6.2,
   action-gh-release v2.5.0).
 
+**Dependabot** (`.github/dependabot.yaml`): o GitHub só lê o arquivo da **branch padrão (`main`)**; por isso as duas
+entradas moram lá (chegam via `develop` -> release -> `main`), e a cópia na `maintenance/3.x` é só referência.
+- Entrada 4.x: `maven`, `target-branch: develop`, semanal, até 5 PRs, **sem** `ignore` (a 4.x fica sempre atualizada).
+- Entrada 3.x: `target-branch: maintenance/3.x`, ignora `semver-major` de `org.springframework.boot:*` e
+  `org.springframework:*`. Outros artefatos que passarem a exigir Java > 21 são barrados pelo CI (JDK 21 + enforcer da
+  3.x) e viram `ignore` pontual quando aparecerem.
+- Security updates do Dependabot não usam `target-branch`: só a branch padrão recebe.
+
+## Linha 3.x (branch `maintenance/3.x`)
+- Versão 3.0.0, Java 21 (`source/target/release` 21), sem BOM: `spring-context` 6.2.19 literal, Boot 3.5.16 por
+  propriedade, `log4j-bom` 2.26.1 importado por CVE (GHSA-qv9r-c865-cp47), Surefire do super-POM, sem agente Mockito,
+  `spring-boot-autoconfigure-processor` (morto) ainda declarado. 308 testes (só os originais).
+- Em relação à `release/3.0.0` (`e971ce7`), só ganhou: README com a tabela, `<description>` apontando a 4.x, javadoc do
+  FQN corrigido, workflows/dependabot no desenho de duas linhas e `maven-enforcer-plugin` 3.7.0 com
+  `enforceBytecodeVersion` (`maxJdkVersion` 21, regra embutida no enforcer, **sem** `extra-enforcer-rules`, que a
+  deprecou) e `bannedDependencies` de `org.springframework.boot:*:[4.0.0,)` e `org.springframework:*:[7.0.0,)`.
+- Regra da linha: só correções e CVEs; não levar JSpecify, versões novas de dependências nem testes novos da 4.x.
+
 ## Armadilhas e conhecimento não óbvio
-- **Versões Spring desacopladas**: `spring-context` é fixado à parte (6.2.19) do Boot (3.5.16). Ao trocar a linha do
-  Boot é preciso trocar os dois juntos (ou passar a importar o BOM `spring-boot-dependencies`), senão o classpath mistura
-  Framework de gerações diferentes.
-- **Java 21 em quatro lugares**: `java.version` no pom e `java-version: '21'` em três `setup-java` (ci-develop,
-  deploy-release validate e deploy). Mudar só o pom quebra o pipeline.
-- **Pipeline de release só conhece uma linha**: `merge-and-cleanup` faz merge em `main`/`develop` e apaga as outras
-  `release/*`. Uma release de manutenção 3.x (ex.: `release/3.0.1` saindo de `maintenance/3.x`) seria mergeada em
-  `main`/`develop` (já na 4.x) e apagaria branches de release da outra linha. Precisa de ajuste antes de publicar
-  versões das duas linhas em paralelo.
-- Dependabot ignora majors do Spring: o salto para Boot 4 / Framework 7 é manual; e na `maintenance/3.x` o Dependabot
-  (que roda só na branch padrão) não atualizará nada.
-- `FactoryUtil` aparece duas vezes nos testes: como `@Component` (scan da auto-config e do `@SpringBootApplication` de
-  teste) e como `@Bean factoryUtil` em `FactoryUtilTestConfig`. Funciona porque o Spring permite que um `@Bean` substitua
-  um bean de component scan com o mesmo nome; vale reverificar se a regra de override mudar numa versão nova do Framework.
-- `FactoryUtil` guarda o contexto em campo estático e o primeiro vence: em testes com vários contextos (cache do
-  Spring Test) o contexto pode ser de outro teste; por isso o teste salva/restaura via reflection.
-- Javadoc da auto-config indica o FQN errado para `spring.autoconfigure.exclude`
-  (`io.github.gregoryfeijon.object.factory.config...`, falta `.commons`). O correto é
-  `io.github.gregoryfeijon.object.factory.commons.config.ObjectFactoryCommonsAutoConfiguration`.
-- `FieldUtil` cai em `FieldUtils.*Field(..., true)` (deep reflection com `setAccessible`) quando getter/setter e
-  VarHandle falham (ex.: campo `final`, onde o VarHandle é somente leitura). Mudanças da JDK que restringem a escrita
-  reflexiva em campos `final` (JEP 500, aviso a partir da JDK 26) afetam esse caminho, e quem o usa de verdade é a
-  cópia profunda da A3 (`ObjectFactoryUtil.copyField`).
-- `mvn test` sem `clean` após renomear ou remover classes de teste aninhadas deixa `.class` antigos em
-  `target/test-classes` e o Surefire roda "testes fantasma". Sempre `clean`.
-- Não há README no repositório (só `HELP.md` gerado pelo Initializr, ignorado no `.gitignore`). `.claude/` também está
-  no `.gitignore`.
+- **Comando Maven com o JDK errado**: o `JAVA_HOME` global da máquina do autor é o 21. Na 4.x o enforcer
+  (`requireJavaVersion [25,)`) falha já no `validate` — é esperado; troque o JDK, não a regra.
+- **Defeito conhecido mantido por paridade (FieldUtil + field hiding)**: `FieldUtil.setProtectedFieldValue` com o
+  `Field` de um campo `private` de superclasse que está ocultado por um campo de mesmo nome na subclasse grava no campo
+  **da subclasse**. Causa: o último fallback chama `FieldUtils.writeField(target, field.getName(), value, true)`, que
+  procura pelo nome a partir da classe concreta. Correção provável: `FieldUtils.writeField(field, target, value, true)`.
+  Não corrigido porque muda o comportamento da cópia da A3; está fixado em `FieldUtilCopyCharacterizationTest`. Tratar
+  em tarefa própria (e atualizar o teste e a A3 juntos).
+- **JEP 500 (escrita reflexiva em `final`)**: passa a valer a partir do JDK 26 (aviso, depois bloqueio). O fallback de
+  deep reflection do `FieldUtil` é o caminho usado pela cópia profunda da A3 (`ObjectFactoryUtil.copyField`) em campos
+  `final` de instância. O JDK 25 ainda permite; a caracterização fixa o comportamento atual.
+- **`@{argLine}` precisa de valor padrão**: sem a propriedade `<argLine></argLine>`, rodar só `surefire:test`,
+  `-Djacoco.skip` ou IDE que importa o argLine sobe a JVM com o literal `@{argLine}` e quebra. Também: um argLine mal
+  configurado zera a cobertura em silêncio — confira se o `jacoco.xml` foi gerado.
+- **Lombok do processor**: não recolocar `<version>` no `annotationProcessorPaths`; ele vem do BOM
+  (`annotationProcessorPathsUseDepMgmt`). Fixar à mão desalinha com o Lombok da API quando o BOM sobe.
+- **Dois pipelines, um arquivo**: ao editar `ci-develop.yaml`/`deploy-release.yaml`/`dependabot.yaml` numa linha,
+  replicar na outra mudando só o `env`. Mudança de Dependabot só tem efeito quando chega à `main`.
+- **Release precisa estar contida na base**: commit direto na `release/*` (ou release criada de branch errada) falha no
+  `validate`. Correções entram pela `develop` (ou `maintenance/3.x`) antes de criar a release.
+- `FactoryUtil` aparece duas vezes nos testes originais: `@Component` (scan) e `@Bean factoryUtil` em
+  `FactoryUtilTestConfig`. Funciona no Framework 7.1.1 (um `@Bean` substitui bean de scan com mesmo nome e classe). Não
+  ligar `allow-bean-definition-overriding` para resolver problemas de teste.
+- `FactoryUtil` guarda o contexto em campo estático e o primeiro vence: testes que sobem contexto devem usar
+  `FactoryUtilContextIsolation`/`FactoryUtilClassContextIsolation` (ou salvar/restaurar como o `FactoryUtilTest`).
+- Testes de contexto ficam no pacote `...object.factory.consumer`, fora do pacote da lib; não anotar
+  `GreetingConfiguration` com estereótipo (entraria no scan e quebraria o teste de `exclude`).
+- `mvn test` sem `clean` após renomear/remover classes de teste aninhadas deixa `.class` antigos em
+  `target/test-classes` ("testes fantasma"). Sempre `clean`.
+- `.claude/` está no `.gitignore`; `HELP.md` também. `README.md`, `docs/project-context.md` e `CLAUDE.md` são versionados.
 - O nome do artefato, `groupId`, SCM e developers no pom são exigidos pelo Central; não remover.
 
 ## Decisões registradas
 - 2026-07 — `ReflectionUtil` dividido em `ReflectionUtil`, `ReflectionComparator`, `DynamicAccessorUtil`,
-  `PropertyCopier` e `ReflectionValidationUtil` (package-private) — SRP; breaking change aceito porque só projetos
-  próprios consomem a lib (entrou na 3.0.0).
+  `PropertyCopier` e `ReflectionValidationUtil` (package-private) — SRP; breaking change aceito (entrou na 3.0.0).
 - 2026-12 — 3.0.0: atualização de dependências e correção de CVE via import do `log4j-bom` 2.26.1.
-- 2026-12-22 — 4.0.0 terá Java 25 + Spring Boot 4.2.1, desenvolvida em `chore/upgrade-java-and-spring-version`
-  (fluxo: branch → `develop` → release manual). A linha 3.x segue em `maintenance/3.x`, que recebe README e descrição
-  do pom com tabela de compatibilidade.
+- 2026-12-22 — 4.0.0 = Java 25 + Spring Boot 4.2.1 (Framework 7.1.1), mesma API da 3.0.0; 3.x segue em
+  `maintenance/3.x` para Java 21 / Boot 3.5.x — duas linhas para quem ainda está em Java 21.
+- 2026-12-22 — BOM do Boot por import (não parent) e sem versões à mão — o Dependabot sobe uma propriedade só.
+- 2026-12-22 — Enforcer nas duas linhas (4.x: Java 25+, sem Boot 3/Spring 6/jackson-databind; 3.x: bytecode <= 21,
+  sem Boot 4/Spring 7) — falha cedo e com mensagem clara em PRs do Dependabot ou JDK errado.
+- 2026-12-22 — `spring-boot-autoconfigure-processor` removido em vez de ligado — nunca rodou; ligar mudaria o jar.
+- 2026-12-22 — JSpecify pontual (`@NonNull` em `FactoryUtil`), sem `@NullMarked`; `@ComponentScan` e
+  `javadoc failOnError=false` mantidos.
+- 2026-12-22 — Pipeline: release só a partir da base da linha, mergeback release -> `main` -> `develop` (4.x) ou só na
+  `maintenance/3.x`; `hotfix/*` removido; segurança (Sonar/Semgrep/OWASP) só no `ci-develop`.
+- 2026-12-22 — Dependabot: entrada 4.x com `target-branch: develop` e sem trava; trava de majors Spring só na entrada 3.x.
+- 2026-12-22 — Defeito de field hiding no `FieldUtil` mantido por paridade com a A3; correção em tarefa própria.
+
+## Pendências conhecidas
+- No SonarCloud, confirmar que a análise de branches `maintenance/**` está habilitada/funciona.
+- Workflows validados só por parser YAML; rodar `actionlint` quando disponível.
