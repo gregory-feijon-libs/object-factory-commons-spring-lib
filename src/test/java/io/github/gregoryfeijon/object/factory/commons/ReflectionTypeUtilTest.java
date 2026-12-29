@@ -489,35 +489,56 @@ class ReflectionTypeUtilTest {
         }
     }
 
+    /**
+     * Checks the simple type cache deterministically, through its content, instead of timing the calls (a timing
+     * threshold depends on the machine and failed on the shared GitHub runner).
+     */
     @Nested
-    @DisplayName("Cache Performance Tests")
-    class CachePerformanceTests {
+    @DisplayName("Cache Tests")
+    class CacheTests {
+
+        /** Type used only by these tests, so no other test reads or writes its cache entry. */
+        private static final class CacheProbe {
+        }
 
         @Test
-        @DisplayName("Should cache improve performance significantly")
-        void shouldCacheImprovePerformance() {
+        @DisplayName("Should store the computed result in the cache on the first call")
+        void shouldStoreResultInCacheOnFirstCall() throws ReflectiveOperationException {
             // Given
-            Class<?> testClass = String.class;
+            Map<Class<?>, Boolean> cache = simpleTypeCache();
+            cache.remove(CacheProbe.class);
 
-            // Warm up
-            ReflectionTypeUtil.isSimpleType(testClass);
+            // When
+            boolean result = ReflectionTypeUtil.isSimpleType(CacheProbe.class);
 
-            // First call (may hit cache from warmup)
-            ReflectionTypeUtil.isSimpleType(testClass);
+            // Then
+            assertThat(result).isFalse();
+            assertThat(cache).containsEntry(CacheProbe.class, false);
+        }
 
-            // Subsequent calls (definitely from cache)
-            long start2 = System.nanoTime();
-            for (int i = 0; i < 1000; i++) {
-                ReflectionTypeUtil.isSimpleType(testClass);
+        @Test
+        @DisplayName("Should answer from the cache instead of computing again")
+        void shouldAnswerFromCache() throws ReflectiveOperationException {
+            // Given: a cached value that differs from the computed one
+            Map<Class<?>, Boolean> cache = simpleTypeCache();
+            cache.put(CacheProbe.class, Boolean.TRUE);
+
+            try {
+                // When
+                boolean result = ReflectionTypeUtil.isSimpleType(CacheProbe.class);
+
+                // Then: the cached value is returned, so the type was not computed again
+                assertThat(result).isTrue();
+            } finally {
+                cache.remove(CacheProbe.class);
             }
-            long time2 = System.nanoTime() - start2;
+        }
 
-            // Average time per cached call
-            long avgCachedTime = time2 / 1000;
-
-            // Cache should be faster (though this is a soft assertion)
-            // In practice, cached calls are ~10ns vs ~100µs for computation
-            assertThat(avgCachedTime).isLessThan(1_000); // Less than 1 microsecond
+        @SuppressWarnings("unchecked")
+        private static Map<Class<?>, Boolean> simpleTypeCache() throws ReflectiveOperationException {
+            Field field = ReflectionTypeUtil.class.getDeclaredField("SIMPLE_TYPE_CACHE");
+            field.setAccessible(true);
+            return (Map<Class<?>, Boolean>) field.get(null);
         }
     }
 
