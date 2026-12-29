@@ -3,6 +3,7 @@ package io.github.gregoryfeijon.object.factory.commons;
 import io.github.gregoryfeijon.object.factory.commons.exception.ApiException;
 import io.github.gregoryfeijon.object.factory.commons.utils.FieldUtil;
 import io.github.gregoryfeijon.object.factory.commons.utils.ReflectionUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -316,6 +317,37 @@ class FieldUtilFieldHidingRegressionTest {
         }
     }
 
+    @Nested
+    @DisplayName("Static superclass field with the same name as an instance field")
+    class StaticNameClashTests {
+
+        private static final String PARENT_STATIC_LABEL = "parent-static-label";
+
+        @AfterEach
+        void restoreParentStaticLabel() {
+            writeRawStatic(declaredField(StaticLabelParent.class, "label"), PARENT_STATIC_LABEL);
+        }
+
+        @Test
+        @DisplayName("Accessors should be skipped and the instance slot written and read, keeping the static field")
+        void shouldSkipAccessorsWhenParentStaticFieldHasSameName() {
+            // Given
+            StaticLabelChild target = new StaticLabelChild();
+            Field childLabel = declaredField(StaticLabelChild.class, "label");
+
+            // When
+            FieldUtil.setProtectedFieldValue(childLabel, target, "written");
+            Object value = FieldUtil.getProtectedFieldValue(childLabel, target);
+
+            // Then
+            assertThat(value).isEqualTo("written");
+            assertThat(snapshot(target)).containsEntry("StaticLabelChild.label", "written");
+            assertThat(target.accessorCalls).isZero();
+            assertThat(readRaw(declaredField(StaticLabelParent.class, "label"), null))
+                    .isEqualTo(PARENT_STATIC_LABEL);
+        }
+    }
+
     // ==================== Helpers ====================
 
     /**
@@ -351,6 +383,15 @@ class FieldUtilFieldHidingRegressionTest {
             return field.get(target);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Cannot read " + field, e);
+        }
+    }
+
+    private static void writeRawStatic(Field field, Object value) {
+        try {
+            field.setAccessible(true);
+            field.set(null, value);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Cannot write " + field, e);
         }
     }
 
@@ -520,5 +561,32 @@ class FieldUtilFieldHidingRegressionTest {
     @SuppressWarnings("unused")
     public static class ForeignHolder {
         private String name = "foreign-name";
+    }
+
+    /**
+     * Declares a non-final {@code static} field with the same name as an instance field of its subclass.
+     */
+    @SuppressWarnings({"unused", "java:S1444", "java:S3008"})
+    public static class StaticLabelParent {
+        private static String label = "parent-static-label";
+    }
+
+    /**
+     * Hides the static {@code label} of the parent with an instance field and name-based accessors that count calls.
+     */
+    @SuppressWarnings("java:S2387")
+    public static class StaticLabelChild extends StaticLabelParent {
+        private String label = "child-label";
+        private int accessorCalls;
+
+        public String getLabel() {
+            accessorCalls++;
+            return label;
+        }
+
+        public void setLabel(String label) {
+            accessorCalls++;
+            this.label = label;
+        }
     }
 }
