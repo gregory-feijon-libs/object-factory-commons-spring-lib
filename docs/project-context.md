@@ -1,7 +1,6 @@
 # Contexto do projeto object-factory-commons-spring-lib
 
-> Mantido pelo agente requirements-planner. Última atualização: 2026-12-22 (tarefa upgrade-java-and-spring-version,
-> fechamento: linha 4.0.0 implementada).
+> Mantido pelo agente requirements-planner. Última atualização: 2026-12-29 (tarefa fieldutil-field-hiding).
 
 ## Propósito
 Biblioteca Java publicada no Maven Central como `io.github.gregoryfeijon:object-factory-commons-spring-lib`
@@ -167,8 +166,13 @@ Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`
 ## Convenções do projeto
 - Utilitários estáticos, `final`, construtor privado via Lombok; logging via `@Slf4j`.
 - Validação de argumentos lança `ApiException` (não `IllegalArgumentException`).
-- Strategy em cadeia de fallback: `FieldUtil` (setter/getter -> VarHandle via `MethodHandles.privateLookupIn` ->
-  `FieldUtils.write/readField(..., forceAccess=true)`) e `DynamicAccessorUtil` (lista `SetterConversionStrategy`).
+- Strategy em cadeia de fallback: `FieldUtil` e `DynamicAccessorUtil` (lista `SetterConversionStrategy`). No
+  `FieldUtil`, as listas diretas `DIRECT_SETTER_STRATEGIES`/`DIRECT_GETTER_STRATEGIES` (VarHandle via
+  `MethodHandles.privateLookupIn(field.getDeclaringClass(), ...)` -> `FieldUtils.writeField/readField(field, ...,
+  forceAccess=true)`) são declaradas explicitamente; as completas (`SETTER_STRATEGIES`/`GETTER_STRATEGIES`) são montadas
+  por `withAccessorFirst(acessor, diretas)`, com o setter/getter por nome primeiro. A lista direta é usada quando o nome
+  do campo se repete na hierarquia do alvo (ver Armadilhas). Não reordenar nem inserir estratégias antes do acessor sem
+  rever as duas listas.
 - Caches de reflection em `ConcurrentHashMap`. Listas retornadas por `ReflectionUtil` são mutáveis de propósito.
 - Javadoc em inglês e completo em toda API pública; `@SuppressWarnings("java:Sxxxx")` pontuais para Sonar.
 - Evitar `synchronized` (virtual threads) — usar atômicos.
@@ -177,8 +181,14 @@ Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`
 - Workflows e dependabot: o arquivo é **idêntico entre as linhas, exceto o bloco `env`** (ver Configuração e deploy).
 
 ## Testes
-- Linha 4.x: **447 execuções**, todas verdes no JDK 25 (308 originais, sem alteração de asserção, + 139 novas). Linha
-  3.x: 308 (a baseline).
+- Linha 4.x: **469 execuções**, todas verdes no JDK 25. Linha 3.x: **330**, verdes no JDK 21. A contagem vale pelo
+  console do Maven: na 4.x a soma dos XMLs do Surefire dá um número menor e errado.
+- `FieldUtilFieldHidingRegressionTest` (`...commons`): teste da correção de field hiding, **autocontido** (domínio em
+  classes aninhadas, Java puro, sem Lombok/Spring/Mockito/`TestUtil`) e **idêntico byte a byte nas duas linhas** —
+  manter assim ao editar. Grupos: `private`/`protected` ocultado, acessores nos dois níveis, acessor só no pai ou em
+  ancestral, nome único com setter sobrescrito (acessor continua rodando), `final`, record/`static final`, `Field`
+  alheio, e `StaticNameClashTests` (pai com `static` de mesmo nome que o campo de instância do filho: acessores
+  pulados; o teste restaura o `static` no `@AfterEach`).
 - Frameworks: JUnit 6 (Jupiter + params, via starter-test do Boot 4), AssertJ, Mockito (carregado como `-javaagent`, sem
   self-attach).
 - Estilo: `@Nested` + `@DisplayName`, Given/When/Then, AssertJ.
@@ -186,7 +196,8 @@ Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`
   `DynamicAccessorUtilTest`, `EnumUtilTest`, `FieldUtilTest`, `PropertyCopierTest`.
 - Caracterização (fixadas primeiro na 3.0.0 / JDK 21, passam iguais na 4.x), em `...commons`:
   `FieldUtilCharacterizationTest` (campo `final` de instância, `static final`), `FieldUtilCopyCharacterizationTest`
-  (cópia campo a campo como a A3 faz, inclusive o defeito de field hiding — ver Armadilhas),
+  (cópia campo a campo como a A3 faz; as duas asserções do field hiding foram invertidas para o comportamento correto
+  em 2026-12-29: `shouldCopyEveryHierarchySlot` e `shouldWriteDeclaringClassFieldWhenPrivateSuperclassFieldIsHidden`),
   `ReflectionUtilCharacterizationTest` (getters/setters/métodos em hierarquia e ordem de `getFieldsAsCollection` com
   campo ocultado), `ReflectionTypeUtilCharacterizationTest` e `ReflectionTypeUtilConsumerContractCharacterizationTest`
   (`getWrapperTypes`/`isSimpleType` = allowlist da A2 e demais métodos usados pela A3),
@@ -208,10 +219,11 @@ Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`
 - Fixtures: `domain/**`, `service/**`, `utils/TestObjectFactory`, `MockFactory`, `ParameterizedTestSources`,
   `CustomAssertions`, `TestUtil`. Sem `src/test/resources`.
 - Cobertura (JaCoCo XML em `target/site/jacoco/jacoco.xml`, lido pelo Sonar), igual ou maior que a baseline 3.0.0;
-  FieldUtil subiu para 46/49 linhas e 11/12 branches. Exclusões: Sonar `**/config/**, **/exception/**,
+  `FieldUtil` (igual nas duas linhas): LINE 61/62, BRANCH 18/18, METHOD 17/18 (a linha não coberta é a de
+  `getValueUsingFieldUtils` quando todas as estratégias falham). Exclusões: Sonar `**/config/**, **/exception/**,
   **/package-info.java`; JaCoCo `**/config/**, **/exception/**`. Gaps aceitos: caminhos em que todas as estratégias do
   `FieldUtil` falham; catches de `InvocationTargetException/IllegalAccessException` em `DynamicAccessorUtil`; ramos
-  inalcançáveis em `ReflectionComparator`; 1 branch em `EnumUtil.isMatchingEnum`, `ReflectionUtil` e `FieldUtil`.
+  inalcançáveis em `ReflectionComparator`; 1 branch em `EnumUtil.isMatchingEnum` e `ReflectionUtil`.
 
 ## Configuração e deploy
 **Fluxo de branches (decisão do autor, 2026-12-22)**
@@ -250,24 +262,34 @@ entradas moram lá (chegam via `develop` -> release -> `main`), e a cópia na `m
 - Security updates do Dependabot não usam `target-branch`: só a branch padrão recebe.
 
 ## Linha 3.x (branch `maintenance/3.x`)
-- Versão 3.0.0, Java 21 (`source/target/release` 21), sem BOM: `spring-context` 6.2.19 literal, Boot 3.5.16 por
-  propriedade, `log4j-bom` 2.26.1 importado por CVE (GHSA-qv9r-c865-cp47), Surefire do super-POM, sem agente Mockito,
-  `spring-boot-autoconfigure-processor` (morto) ainda declarado. 308 testes (só os originais).
+- Versão **3.0.1** (não publicada), Java 21 (`source/target/release` 21), sem BOM: `spring-context` 6.2.19 literal,
+  Boot 3.5.16 por propriedade, `log4j-bom` 2.26.1 importado por CVE (GHSA-qv9r-c865-cp47), Surefire do super-POM, sem
+  agente Mockito, `spring-boot-autoconfigure-processor` (morto) ainda declarado. 330 testes: os 308 originais + os 22
+  do `FieldUtilFieldHidingRegressionTest`.
+- A 3.0.1 traz só a correção de field hiding do `FieldUtil` (mesmo `FieldUtil.java` da 4.x, byte a byte) e o teste de
+  regressão. O `README.md` das duas linhas tem uma seção `## Changelog` (4.x: entrada 4.0.0 com a correção e a
+  referência à última 3.x = 3.0.1; 3.x: entrada 3.0.1 e exemplo Maven com `3.0.1`).
 - Em relação à `release/3.0.0` (`e971ce7`), só ganhou: README com a tabela, `<description>` apontando a 4.x, javadoc do
   FQN corrigido, workflows/dependabot no desenho de duas linhas e `maven-enforcer-plugin` 3.7.0 com
   `enforceBytecodeVersion` (`maxJdkVersion` 21, regra embutida no enforcer, **sem** `extra-enforcer-rules`, que a
   deprecou) e `bannedDependencies` de `org.springframework.boot:*:[4.0.0,)` e `org.springframework:*:[7.0.0,)`.
 - Regra da linha: só correções e CVEs; não levar JSpecify, versões novas de dependências nem testes novos da 4.x.
+  Exceção: o teste de regressão de uma correção faz parte dela e vai junto (caso do `FieldUtilFieldHidingRegressionTest`;
+  o `FieldUtilCopyCharacterizationTest` e o domínio `characterization` continuam só na 4.x).
 
 ## Armadilhas e conhecimento não óbvio
 - **Comando Maven com o JDK errado**: o `JAVA_HOME` global da máquina do autor é o 21. Na 4.x o enforcer
   (`requireJavaVersion [25,)`) falha já no `validate` — é esperado; troque o JDK, não a regra.
-- **Defeito conhecido mantido por paridade (FieldUtil + field hiding)**: `FieldUtil.setProtectedFieldValue` com o
-  `Field` de um campo `private` de superclasse que está ocultado por um campo de mesmo nome na subclasse grava no campo
-  **da subclasse**. Causa: o último fallback chama `FieldUtils.writeField(target, field.getName(), value, true)`, que
-  procura pelo nome a partir da classe concreta. Correção provável: `FieldUtils.writeField(field, target, value, true)`.
-  Não corrigido porque muda o comportamento da cópia da A3; está fixado em `FieldUtilCopyCharacterizationTest`. Tratar
-  em tarefa própria (e atualizar o teste e a A3 juntos).
+- **`FieldUtil` e nome de campo repetido na hierarquia (desde 4.0.0 / 3.0.1)**: `set/getProtectedFieldValue` leem e
+  gravam o `Field` exato, inclusive campo de superclasse ocultado. Quando o nome do campo aparece em mais de um campo da
+  hierarquia do alvo (contando `static`, inclusive `serialVersionUID` declarado em vários níveis, e `protected`
+  ocultado), os setters/getters são **pulados** e o acesso vai direto ao campo (VarHandle, depois `FieldUtils`): a regra
+  de negócio do acessor não roda nesse caso. Motivo: o acessor é achado por nome e com despacho virtual, então gravaria
+  ou leria o slot errado. Sem nome repetido, o acessor continua preferido (inclusive override com regra de negócio). Os
+  nomes repetidos ficam num cache por classe (`ConcurrentHashMap`, `findRepeatedFieldNames` via
+  `FieldUtils.getAllFieldsList`). Um `Field` de classe fora da hierarquia do alvo, sem acessor aplicável, agora falha com
+  `ApiException` ("... after trying all strategies"); antes funcionava por coincidência de nome. Não há validação
+  explícita disso (decisão).
 - **JEP 500 (escrita reflexiva em `final`)**: passa a valer a partir do JDK 26 (aviso, depois bloqueio). O fallback de
   deep reflection do `FieldUtil` é o caminho usado pela cópia profunda da A3 (`ObjectFactoryUtil.copyField`) em campos
   `final` de instância. O JDK 25 ainda permite; a caracterização fixa o comportamento atual.
@@ -307,8 +329,19 @@ entradas moram lá (chegam via `develop` -> release -> `main`), e a cópia na `m
 - 2026-12-22 — Pipeline: release só a partir da base da linha, mergeback release -> `main` -> `develop` (4.x) ou só na
   `maintenance/3.x`; `hotfix/*` removido; segurança (Sonar/Semgrep/OWASP) só no `ci-develop`.
 - 2026-12-22 — Dependabot: entrada 4.x com `target-branch: develop` e sem trava; trava de majors Spring só na entrada 3.x.
-- 2026-12-22 — Defeito de field hiding no `FieldUtil` mantido por paridade com a A3; correção em tarefa própria.
+- 2026-12-29 — Correção de field hiding no `FieldUtil`: lê e grava o `Field` exato (VarHandle com
+  `privateLookupIn(field.getDeclaringClass())` e `FieldUtils.writeField(field, ...)`), e acessores pulados quando o nome
+  se repete na hierarquia do alvo. Vale na 4.0.0 (sem bump) e na 3.0.1 — a A3 pareia os slots por classe declarante e
+  espera que cada slot oculto mantenha o próprio estado. Breaking change aceito (só consumidores do autor).
+- 2026-12-29 — Refatoração do `FieldUtil` (listas diretas explícitas + `withAccessorFirst`; varredura por
+  `FieldUtils.getAllFieldsList`), sem mudança de comportamento. Mantido de propósito: campos `static` contam como nome
+  repetido; o acessor é pulado para qualquer campo com nome repetido; a checagem fica no `FieldUtil`.
 
 ## Pendências conhecidas
 - No SonarCloud, confirmar que a análise de branches `maintenance/**` está habilitada/funciona.
 - Workflows validados só por parser YAML; rodar `actionlint` quando disponível.
+- A3 (`object-factory-util-spring-lib`): subir a dependência da A1 para a versão com a correção de field hiding (3.0.1
+  na linha 3.x da A3, 4.0.0 na 4.x) e acrescentar ao `FieldHidingMappingTest` casos com campo pai `private` ocultado e
+  com acessores Lombok (`@Getter @Setter`) nos dois níveis, esperando que cada slot mantenha o próprio estado. A suíte
+  da A3 ainda não rodou contra a A1 corrigida.
+- 4.0.0 e 3.0.1 desta lib ainda não publicadas (sem push).

@@ -8,10 +8,8 @@ import org.apache.commons.lang3.reflect.FieldUtils;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -60,34 +58,36 @@ public final class FieldUtil {
     }
 
     /**
-     * Ordered list of setter strategies to try.
+     * Setter strategies that access the exact field, never resolved by name.
+     * <p>
+     * Declared before {@link #SETTER_STRATEGIES}, which is built from it.
      */
-    private static final List<FieldSetterStrategy> SETTER_STRATEGIES = List.of(
-            FieldUtil::setValueUsingSetter,
+    private static final List<FieldSetterStrategy> DIRECT_SETTER_STRATEGIES = List.of(
             FieldUtil::setFieldValueWithHandles,
             FieldUtil::setValueUsingFieldUtils
     );
 
     /**
-     * Ordered list of getter strategies to try.
+     * Getter strategies that access the exact field, never resolved by name.
+     * <p>
+     * Declared before {@link #GETTER_STRATEGIES}, which is built from it.
      */
-    private static final List<FieldGetterStrategy> GETTER_STRATEGIES = List.of(
-            FieldUtil::getValueUsingGetter,
+    private static final List<FieldGetterStrategy> DIRECT_GETTER_STRATEGIES = List.of(
             FieldUtil::getFieldValueWithHandles,
             FieldUtil::getValueUsingFieldUtils
     );
 
     /**
-     * Setter strategies that access the field directly, without the name-based setter.
+     * Ordered setter strategies: the name-based setter first, then the direct strategies.
      */
-    private static final List<FieldSetterStrategy> DIRECT_SETTER_STRATEGIES =
-            SETTER_STRATEGIES.subList(1, SETTER_STRATEGIES.size());
+    private static final List<FieldSetterStrategy> SETTER_STRATEGIES =
+            withAccessorFirst(FieldUtil::setValueUsingSetter, DIRECT_SETTER_STRATEGIES);
 
     /**
-     * Getter strategies that access the field directly, without the name-based getter.
+     * Ordered getter strategies: the name-based getter first, then the direct strategies.
      */
-    private static final List<FieldGetterStrategy> DIRECT_GETTER_STRATEGIES =
-            GETTER_STRATEGIES.subList(1, GETTER_STRATEGIES.size());
+    private static final List<FieldGetterStrategy> GETTER_STRATEGIES =
+            withAccessorFirst(FieldUtil::getValueUsingGetter, DIRECT_GETTER_STRATEGIES);
 
     /**
      * Cache of the field names declared by more than one class of each hierarchy.
@@ -192,6 +192,18 @@ public final class FieldUtil {
     // ==================== Strategy Selection ====================
 
     /**
+     * Builds an ordered strategy list with the name-based accessor first, followed by the direct strategies.
+     *
+     * @param <S>              The strategy type
+     * @param accessorStrategy The strategy that resolves the field by its name (setter or getter)
+     * @param directStrategies The strategies that access the exact field
+     * @return An unmodifiable list with the accessor strategy followed by the direct strategies
+     */
+    private static <S> List<S> withAccessorFirst(S accessorStrategy, List<S> directStrategies) {
+        return Stream.concat(Stream.of(accessorStrategy), directStrategies.stream()).toList();
+    }
+
+    /**
      * Chooses the setter strategies for a field: the name-based setter is skipped when the field name is ambiguous
      * in the hierarchy of the target, because it could resolve to another field with the same name.
      *
@@ -236,8 +248,7 @@ public final class FieldUtil {
      * @return The repeated field names (unmodifiable)
      */
     private static Set<String> findRepeatedFieldNames(Class<?> type) {
-        Map<String, Long> occurrencesByName = Stream.<Class<?>>iterate(type, Objects::nonNull, Class::getSuperclass)
-                .flatMap(current -> Arrays.stream(current.getDeclaredFields()))
+        Map<String, Long> occurrencesByName = FieldUtils.getAllFieldsList(type).stream()
                 .collect(Collectors.groupingBy(Field::getName, Collectors.counting()));
         return occurrencesByName.entrySet().stream()
                 .filter(entry -> entry.getValue() > 1)
