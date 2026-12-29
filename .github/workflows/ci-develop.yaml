@@ -76,6 +76,7 @@ jobs:
           mvn -B org.owasp:dependency-check-maven:check
           -DnvdApiKey=$NVD_API_KEY
           -DfailBuildOnCVSS=7
+          -DsuppressionFile=dependency-check-suppressions.xml
           -Dformats=HTML
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}

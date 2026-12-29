@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Supressões do OWASP Dependency-Check da linha 4.x. Usado pelo ci-develop.yaml (-DsuppressionFile).
+  Vazio de propósito: a linha 4.x fica sem supressões. O arquivo existe para que o workflow seja idêntico entre as
+  linhas; a maintenance/3.x tem a sua cópia, com as CVEs do Spring Framework 6.2.x sem correção OSS.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>
