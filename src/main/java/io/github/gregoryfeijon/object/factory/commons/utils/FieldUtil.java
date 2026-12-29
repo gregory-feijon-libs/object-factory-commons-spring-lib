@@ -9,7 +9,12 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Utility class for working with fields using reflection.
@@ -17,12 +22,18 @@ import java.util.function.Supplier;
  * This class provides methods to get and set field values, even for
  * protected or private fields, using various reflection techniques.
  * <p>
+ * The value read or written is always the one of the exact {@link Field} received, including a field of a
+ * superclass that is hidden by a field with the same name in a subclass of the target.
+ * <p>
  * <strong>Strategy Pattern:</strong> Uses a fallback chain of access strategies:
  * <ol>
  *   <li>Setter/Getter methods (preferred - respects encapsulation)</li>
  *   <li>VarHandle API (Java 9+ - better performance)</li>
  *   <li>Apache Commons FieldUtils (fallback - maximum compatibility)</li>
  * </ol>
+ * Setter/Getter methods are resolved by the field name, so they are used only when that name is not ambiguous in the
+ * class hierarchy of the target. When more than one class of the hierarchy declares a field with that name, they are
+ * skipped and the field is accessed directly (VarHandle, then FieldUtils).
  *
  * @author gregory.feijon
  * @since 1.0
@@ -47,29 +58,52 @@ public final class FieldUtil {
     }
 
     /**
-     * Ordered list of setter strategies to try.
+     * Setter strategies that access the exact field, never resolved by name.
+     * <p>
+     * Declared before {@link #SETTER_STRATEGIES}, which is built from it.
      */
-    private static final List<FieldSetterStrategy> SETTER_STRATEGIES = List.of(
-            FieldUtil::setValueUsingSetter,
+    private static final List<FieldSetterStrategy> DIRECT_SETTER_STRATEGIES = List.of(
             FieldUtil::setFieldValueWithHandles,
             FieldUtil::setValueUsingFieldUtils
     );
 
     /**
-     * Ordered list of getter strategies to try.
+     * Getter strategies that access the exact field, never resolved by name.
+     * <p>
+     * Declared before {@link #GETTER_STRATEGIES}, which is built from it.
      */
-    private static final List<FieldGetterStrategy> GETTER_STRATEGIES = List.of(
-            FieldUtil::getValueUsingGetter,
+    private static final List<FieldGetterStrategy> DIRECT_GETTER_STRATEGIES = List.of(
             FieldUtil::getFieldValueWithHandles,
             FieldUtil::getValueUsingFieldUtils
     );
 
     /**
+     * Ordered setter strategies: the name-based setter first, then the direct strategies.
+     */
+    private static final List<FieldSetterStrategy> SETTER_STRATEGIES =
+            withAccessorFirst(FieldUtil::setValueUsingSetter, DIRECT_SETTER_STRATEGIES);
+
+    /**
+     * Ordered getter strategies: the name-based getter first, then the direct strategies.
+     */
+    private static final List<FieldGetterStrategy> GETTER_STRATEGIES =
+            withAccessorFirst(FieldUtil::getValueUsingGetter, DIRECT_GETTER_STRATEGIES);
+
+    /**
+     * Cache of the field names declared by more than one class of each hierarchy.
+     */
+    private static final Map<Class<?>, Set<String>> REPEATED_FIELD_NAMES_CACHE = new ConcurrentHashMap<>();
+
+    /**
      * Sets the value of a field, even if it is protected or private.
+     * <p>
+     * The value is written to the exact field received, even when it is a superclass field hidden by a field with
+     * the same name in a subclass of {@code dest}.
      * <p>
      * This method tries multiple approaches to set the field value:
      * <ol>
-     *   <li>First tries to use a setter method (respects encapsulation)</li>
+     *   <li>First tries to use a setter method (respects encapsulation), only when the field name is declared by a
+     *   single class of the hierarchy of {@code dest}; otherwise the setter is skipped</li>
      *   <li>Then tries to use the VarHandle API (Java 9+, better performance)</li>
      *   <li>Finally falls back to Apache Commons FieldUtils (maximum compatibility)</li>
      * </ol>
@@ -84,7 +118,7 @@ public final class FieldUtil {
         validateFieldParameters(destField, dest, "Destination object");
 
         Exception lastException = null;
-        for (FieldSetterStrategy strategy : SETTER_STRATEGIES) {
+        for (FieldSetterStrategy strategy : setterStrategiesFor(destField, dest)) {
             try {
                 strategy.setValue(destField, dest, sourceValue);
                 return;
@@ -102,9 +136,13 @@ public final class FieldUtil {
     /**
      * Gets the value of a field, even if it is protected or private.
      * <p>
+     * The value is read from the exact field received, even when it is a superclass field hidden by a field with
+     * the same name in a subclass of {@code target}.
+     * <p>
      * This method tries multiple approaches to get the field value:
      * <ol>
-     *   <li>First tries to use a getter method (respects encapsulation)</li>
+     *   <li>First tries to use a getter method (respects encapsulation), only when the field name is declared by a
+     *   single class of the hierarchy of {@code target}; otherwise the getter is skipped</li>
      *   <li>Then tries to use the VarHandle API (Java 9+, better performance)</li>
      *   <li>Finally falls back to Apache Commons FieldUtils (maximum compatibility)</li>
      * </ol>
@@ -118,7 +156,7 @@ public final class FieldUtil {
         validateFieldParameters(field, target, "Target object");
 
         Exception lastException = null;
-        for (FieldGetterStrategy strategy : GETTER_STRATEGIES) {
+        for (FieldGetterStrategy strategy : getterStrategiesFor(field, target)) {
             try {
                 return strategy.getValue(field, target);
             } catch (Exception e) {
@@ -149,6 +187,73 @@ public final class FieldUtil {
         }
         T value = getterValidate.get();
         return value == null;
+    }
+
+    // ==================== Strategy Selection ====================
+
+    /**
+     * Builds an ordered strategy list with the name-based accessor first, followed by the direct strategies.
+     *
+     * @param <S>              The strategy type
+     * @param accessorStrategy The strategy that resolves the field by its name (setter or getter)
+     * @param directStrategies The strategies that access the exact field
+     * @return An unmodifiable list with the accessor strategy followed by the direct strategies
+     */
+    private static <S> List<S> withAccessorFirst(S accessorStrategy, List<S> directStrategies) {
+        return Stream.concat(Stream.of(accessorStrategy), directStrategies.stream()).toList();
+    }
+
+    /**
+     * Chooses the setter strategies for a field: the name-based setter is skipped when the field name is ambiguous
+     * in the hierarchy of the target, because it could resolve to another field with the same name.
+     *
+     * @param field  The field to set
+     * @param target The object containing the field
+     * @return The ordered setter strategies to try
+     */
+    private static List<FieldSetterStrategy> setterStrategiesFor(Field field, Object target) {
+        return isFieldNameRepeatedInHierarchy(field, target) ? DIRECT_SETTER_STRATEGIES : SETTER_STRATEGIES;
+    }
+
+    /**
+     * Chooses the getter strategies for a field: the name-based getter is skipped when the field name is ambiguous
+     * in the hierarchy of the target, because it could resolve to another field with the same name.
+     *
+     * @param field  The field to get
+     * @param target The object containing the field
+     * @return The ordered getter strategies to try
+     */
+    private static List<FieldGetterStrategy> getterStrategiesFor(Field field, Object target) {
+        return isFieldNameRepeatedInHierarchy(field, target) ? DIRECT_GETTER_STRATEGIES : GETTER_STRATEGIES;
+    }
+
+    /**
+     * Checks whether the name of the field is declared by more than one class of the hierarchy of the target.
+     *
+     * @param field  The field whose name is checked
+     * @param target The object whose class hierarchy is inspected
+     * @return true if the field name is repeated in the hierarchy, false otherwise
+     */
+    private static boolean isFieldNameRepeatedInHierarchy(Field field, Object target) {
+        return REPEATED_FIELD_NAMES_CACHE
+                .computeIfAbsent(target.getClass(), FieldUtil::findRepeatedFieldNames)
+                .contains(field.getName());
+    }
+
+    /**
+     * Finds the field names declared by more than one class of a hierarchy, from the given class up to
+     * {@link Object}.
+     *
+     * @param type The most derived class of the hierarchy
+     * @return The repeated field names (unmodifiable)
+     */
+    private static Set<String> findRepeatedFieldNames(Class<?> type) {
+        Map<String, Long> occurrencesByName = FieldUtils.getAllFieldsList(type).stream()
+                .collect(Collectors.groupingBy(Field::getName, Collectors.counting()));
+        return occurrencesByName.entrySet().stream()
+                .filter(entry -> entry.getValue() > 1)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     // ==================== Setter Strategies ====================
@@ -188,18 +293,15 @@ public final class FieldUtil {
      * @throws ReflectiveOperationException If the field value cannot be set using VarHandle
      */
     private static void setFieldValueWithHandles(Field field, Object target, Object value) throws ReflectiveOperationException {
-        MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
-                target.getClass(),
-                MethodHandles.lookup());
-        VarHandle varHandle = lookup.unreflectVarHandle(field);
-        varHandle.set(target, value);
+        varHandleFor(field).set(target, value);
     }
 
     /**
      * Sets a field value using Apache Commons FieldUtils.
      * <p>
      * This is the fallback strategy that uses Apache Commons Lang reflection utilities.
-     * It's the most compatible but also the slowest approach.
+     * It's the most compatible but also the slowest approach. It writes the exact field received, never another
+     * field resolved by name.
      *
      * @param field  The field to set
      * @param target The object containing the field
@@ -207,7 +309,7 @@ public final class FieldUtil {
      * @throws ReflectiveOperationException If field access fails
      */
     private static void setValueUsingFieldUtils(Field field, Object target, Object value) throws ReflectiveOperationException {
-        FieldUtils.writeField(target, field.getName(), value, true);
+        FieldUtils.writeField(field, target, value, true);
     }
 
     // ==================== Getter Strategies ====================
@@ -239,11 +341,22 @@ public final class FieldUtil {
      * @throws ReflectiveOperationException If the field value cannot be retrieved using VarHandle
      */
     private static Object getFieldValueWithHandles(Field field, Object target) throws ReflectiveOperationException {
+        return varHandleFor(field).get(target);
+    }
+
+    /**
+     * Creates a VarHandle for the field with a private lookup in its declaring class, so a {@code private} field
+     * of a superclass of the target is also reachable.
+     *
+     * @param field The field to access
+     * @return The VarHandle of the field (read-only for {@code final} fields)
+     * @throws IllegalAccessException If the declaring class does not grant private access to this class
+     */
+    private static VarHandle varHandleFor(Field field) throws IllegalAccessException {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
-                target.getClass(),
+                field.getDeclaringClass(),
                 MethodHandles.lookup());
-        VarHandle varHandle = lookup.unreflectVarHandle(field);
-        return varHandle.get(target);
+        return lookup.unreflectVarHandle(field);
     }
 
     /**

@@ -5,9 +5,17 @@ on:
   push:
     branches:
       - develop
+      - 'maintenance/**'
   pull_request:
     branches:
       - develop
+      - 'maintenance/**'
+
+# Linha de versão desta branch. O arquivo é idêntico entre as linhas, exceto este bloco:
+#   develop/main (4.x):  JAVA_VERSION '25'
+#   maintenance/3.x:     JAVA_VERSION '21'
+env:
+  JAVA_VERSION: '25'
 
 concurrency:
   group: ci-develop-${{ github.ref }}
@@ -17,6 +25,10 @@ jobs:
   build-test-analyze:
     name: Build, Test, Analyze (Sonar + Semgrep + OWASP)
     runs-on: ubuntu-latest
+    # id-token: análise secretless do SonarQube Cloud (OIDC, sem SONAR_TOKEN guardado)
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - name: Checkout repo
@@ -24,10 +36,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup JDK 21
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654  # v5.2.0
         with:
-          java-version: '21'
+          java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
 
@@ -45,10 +57,13 @@ jobs:
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
 
+      # Troca o token OIDC do job por um token de análise de curta duração, exportado como SONAR_TOKEN.
+      # Fica imediatamente antes do scan (o token dura 30 min).
+      - name: Authenticate to SonarQube Cloud
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad  # v1.2.0
+
       - name: Build, Test and Analyze (SonarCloud)
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: mvn -B clean verify sonar:sonar -Dsonar.token=$SONAR_TOKEN
+        run: mvn -B clean verify sonar:sonar
 
       - name: Install Semgrep
         run: pip install semgrep
@@ -61,6 +76,7 @@ jobs:
           mvn -B org.owasp:dependency-check-maven:check
           -DnvdApiKey=$NVD_API_KEY
           -DfailBuildOnCVSS=7
+          -DsuppressionFile=dependency-check-suppressions.xml
           -Dformats=HTML
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
