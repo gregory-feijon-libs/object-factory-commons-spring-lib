@@ -56,6 +56,8 @@
         <sonar.projectKey>gregory-feijon-libs_object-factory-commons-spring-lib</sonar.projectKey>
         <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <spring-boot.version>4.2.1</spring-boot.version>
+        <!-- sobrescreve o BOM do Boot (4.2.1 gerencia 3.21.0) -->
+        <commons-lang3.version>3.22.0</commons-lang3.version>
         <jacoco.version>0.8.16</jacoco.version>
         <sonar.plugin.version>5.9.0.7382</sonar.plugin.version>
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
@@ -108,6 +110,11 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-lang3</artifactId>
+                <version>${commons-lang3.version}</version>
+            </dependency>
             <!-- import (e não parent) para não herdar a configuração de plugins de aplicação do Boot.
                  O log4j-bom saiu: o BOM 4.2.1 já gerencia log4j2 2.26.1 (sem GHSA-qv9r-c865-cp47). -->
             <dependency>

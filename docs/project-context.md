@@ -25,8 +25,11 @@ Este documento descreve a **linha 4.x** (estado da `chore/upgrade-java-and-sprin
 ## Stack (linha 4.x, versão 4.0.0)
 - Java 25: só `maven.compiler.release=${java.version}` (25). Não há mais `source`/`target`.
 - **Sem parent POM; BOM importado**: `org.springframework.boot:spring-boot-dependencies` `${spring-boot.version}` =
-  **4.2.1** em `dependencyManagement` (import, não parent, para não herdar config de plugin de aplicação). Nenhuma
-  dependência tem versão fixada à mão. Resolve Spring Framework 7.1.1, log4j2 2.26.1 (por isso o `log4j-bom` saiu),
+  **4.2.1** em `dependencyManagement` (import, não parent, para não herdar config de plugin de aplicação). Única
+  versão fixada à mão: `commons-lang3` `${commons-lang3.version}` = **3.22.0** (o BOM 4.2.1 traz 3.21.0; decisão do
+  autor em 2026-12-29), declarada no `dependencyManagement` **antes** do import do BOM, já que a primeira declaração
+  vence. Sobrescrever a propriedade do Boot não funciona com BOM importado. Ao subir o `spring-boot.version`, conferir se
+  o BOM já alcançou ou passou essa versão e, se sim, remover o override. Resolve Spring Framework 7.1.1, log4j2 2.26.1 (por isso o `log4j-bom` saiu),
   Lombok 1.18.48.
 - Dependências: `spring-context`, `org.jspecify:jspecify` (declarada de propósito: o código importa
   `org.jspecify.annotations.NonNull`), `spring-boot-autoconfigure`, `lombok` (`provided`+`optional`), `slf4j-api`
@@ -47,7 +50,7 @@ Este documento descreve a **linha 4.x** (estado da `chore/upgrade-java-and-sprin
   - `jacoco-maven-plugin` 0.8.16, `central-publishing-maven-plugin` 0.12.0, `maven-source-plugin` 3.4.0,
     `maven-javadoc-plugin` 3.12.0 (`failOnError=false`, mantido de propósito), `sonar-maven-plugin` 5.9.0.7382.
 - Perfil `release`: `maven-gpg-plugin` 3.2.8 (`sign` em `verify`, `--batch --pinentry-mode loopback`).
-- Maven Wrapper 3.3.4, Maven 3.9.11 (roda bem no JDK 25).
+- Maven Wrapper 3.3.4, Maven 3.10.2 (desde 2026-12-29; roda bem no JDK 25).
 - Rodar local (o `JAVA_HOME` global da máquina do autor é o JDK 21; não alterar PATH/`JAVA_HOME` global, definir por
   comando):
   - Git Bash, 4.x: `JAVA_HOME="C:/Program Files/Java/jdk-25.0.5.1" ./mvnw clean verify`
@@ -235,8 +238,13 @@ Nenhuma em runtime. No pipeline: SonarCloud (organização `gregory-feijon-libs`
 
 **Workflows** (o GitHub executa o YAML da ref que recebeu o push; cada linha tem sua cópia, idêntica exceto o `env`):
 - `.github/workflows/ci-develop.yaml`: push/PR em `develop` e `maintenance/**`; `env.JAVA_VERSION` (25 na 4.x, 21 na
-  3.x); `mvn -B clean verify sonar:sonar` (`SONAR_TOKEN`), Semgrep (`.semgrep.yaml`), OWASP
-  `dependency-check-maven:check -DfailBuildOnCVSS=7` (`NVD_API_KEY`), upload do relatório. **É o único lugar com análise
+  3.x); `mvn -B clean verify sonar:sonar` com **análise secretless** (desde 2026-12-29:
+  `SonarSource/sonarqube-auth-action` v1.2.0 troca o token OIDC do job por um token de análise de 30 min; job com
+  `permissions: id-token: write, contents: read`; sem secret `SONAR_TOKEN` — o antigo expirou e o Sonar dava 403 desde
+  nov/2026), Semgrep (`.semgrep.yaml`, regras SAST do código), OWASP `dependency-check-maven:check -DfailBuildOnCVSS=7
+  -DsuppressionFile=dependency-check-suppressions.xml` (`NVD_API_KEY`), upload do relatório. O arquivo de supressões
+  existe nas duas linhas: vazio na 4.x; na 3.x suprime as 12 CVEs do Spring Framework 6.2.x de 2026-08-20 (correção OSS
+  só no 7.0.9; 6.2.20 é Enterprise Support Only), restritas a `org.springframework` 6.2.x e com justificativa. **É o único lugar com análise
   de segurança** (Sonar/Semgrep/OWASP saíram do deploy junto com o hotfix).
 - `.github/workflows/deploy-release.yaml`: push em `release/**`. Bloco `env`:
   `JAVA_VERSION` / `LINE_MAJOR` / `LINE_BASE_BRANCH` / `MAKE_LATEST` = `25`/`4`/`develop`/`true` na 4.x e
@@ -336,6 +344,9 @@ entradas moram lá (chegam via `develop` -> release -> `main`), e a cópia na `m
 - 2026-12-29 — Refatoração do `FieldUtil` (listas diretas explícitas + `withAccessorFirst`; varredura por
   `FieldUtils.getAllFieldsList`), sem mudança de comportamento. Mantido de propósito: campos `static` contam como nome
   repetido; o acessor é pulado para qualquer campo com nome repetido; a checagem fica no `FieldUtil`.
+- 2026-12-29 — Exceção à regra "sem versões à mão": `commons-lang3` 3.22.0 sobrescreve o BOM, a pedido do autor (PR
+  #35 do Dependabot), e o Maven do wrapper vai para 3.10.2 (PR #37). Os PRs #35, #36 e #37 eram contra a `develop`
+  antiga; o #36 (sonar 5.9.0.7382) já estava atendido na 4.x.
 
 ## Pendências conhecidas
 - No SonarCloud, confirmar que a análise de branches `maintenance/**` está habilitada/funciona.
