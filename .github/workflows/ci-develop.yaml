@@ -25,6 +25,10 @@ jobs:
   build-test-analyze:
     name: Build, Test, Analyze (Sonar + Semgrep + OWASP)
     runs-on: ubuntu-latest
+    # id-token: análise secretless do SonarQube Cloud (OIDC, sem SONAR_TOKEN guardado)
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - name: Checkout repo
@@ -53,10 +57,13 @@ jobs:
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
 
+      # Troca o token OIDC do job por um token de análise de curta duração, exportado como SONAR_TOKEN.
+      # Fica imediatamente antes do scan (o token dura 30 min).
+      - name: Authenticate to SonarQube Cloud
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad  # v1.2.0
+
       - name: Build, Test and Analyze (SonarCloud)
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: mvn -B clean verify sonar:sonar -Dsonar.token=$SONAR_TOKEN
+        run: mvn -B clean verify sonar:sonar
 
       - name: Install Semgrep
         run: pip install semgrep
