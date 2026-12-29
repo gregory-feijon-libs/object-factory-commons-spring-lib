@@ -178,7 +178,7 @@
                 <!-- guarda da linha 3.x: nada que exija Java > 21 nem Boot 4+ / Spring 7+ (ex.: PRs do Dependabot) -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
-                <version>3.7.0</version>
+                <version>3.8.0</version>
                 <executions>
                     <execution>
                         <id>enforce-platform-line</id>
